@@ -1,0 +1,53 @@
+name: calibrate
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model ID exactly as the provider lists it"
+        required: true
+        default: "llama-3.1-8b-instant"
+      attempts:
+        description: "Tries per task"
+        required: true
+        default: "10"
+      base_url:
+        description: "API address (OpenAI chat format)"
+        required: true
+        default: "https://api.groq.com/openai/v1"
+
+permissions:
+  contents: read
+
+jobs:
+  calibrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Calibrate
+        env:
+          TASKFORGE_API_KEY: ${{ secrets.TASKFORGE_API_KEY }}
+          TASKFORGE_MODEL: ${{ inputs.model }}
+          TASKFORGE_BASE_URL: ${{ inputs.base_url }}
+          ATTEMPTS: ${{ inputs.attempts }}
+        run: |
+          set -o pipefail
+          taskforge calibrate tasks --attempts "$ATTEMPTS" | tee report.txt
+      - name: Show the report in the run summary
+        if: always()
+        run: |
+          echo '### TaskForge calibration report' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat report.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calibration-report
+          path: report.txt
+          if-no-files-found: ignore
