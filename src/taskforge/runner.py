@@ -4,7 +4,9 @@ The solution is written to solution.py and the task's tests to
 test_solution.py inside a temporary folder. pytest then runs in a separate
 process with a time limit.
 
-Warning: this is NOT a secure sandbox yet. Only run tasks you trust.
+Warning: this is NOT a secure sandbox yet. Only run tasks you trust, and run
+model-written code on a throwaway machine. The only protection added so far:
+environment variables that look like secrets are not passed to the solution.
 """
 
 import os
@@ -19,6 +21,7 @@ from taskforge.schema import Task
 
 DEFAULT_TIMEOUT = 10.0
 MAX_OUTPUT_CHARS = 5000
+SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,23 @@ def _to_text(data: str | bytes | None) -> str:
     return data[-MAX_OUTPUT_CHARS:]
 
 
+def _clean_environment() -> dict[str, str]:
+    """Copy the environment but leave out anything that looks like a secret.
+
+    Solutions (including ones written by a model) must not be able to read
+    API keys. Names starting with TASKFORGE_ or containing KEY, TOKEN, SECRET
+    or PASSWORD are removed.
+    """
+    env = {}
+    for name, value in os.environ.items():
+        upper = name.upper()
+        if upper.startswith("TASKFORGE_") or any(word in upper for word in SECRET_WORDS):
+            continue
+        env[name] = value
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
 def run_task(
     task: Task,
     solution: str | None = None,
@@ -51,8 +71,7 @@ def run_task(
     """
     code = task.golden_solution if solution is None else solution
 
-    env = os.environ.copy()
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env = _clean_environment()
 
     with tempfile.TemporaryDirectory(prefix="taskforge-") as workdir:
         folder = Path(workdir)
