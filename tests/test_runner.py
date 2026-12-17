@@ -55,3 +55,30 @@ def test_syntax_error_in_solution_fails():
     result = run_task(make_task(), solution="def reverse(s) return s")
     assert not result.passed
     assert not result.timed_out
+
+
+def test_system_exit_zero_does_not_pass():
+    result = run_task(make_task(), solution="raise SystemExit(0)\n")
+    assert not result.passed
+    assert not result.timed_out
+
+
+def test_os_exit_zero_does_not_pass():
+    result = run_task(
+        make_task(),
+        solution="import os\nprint('1 passed in 0.01s')\nos._exit(0)\n",
+    )
+    assert not result.passed
+    assert not result.timed_out
+
+
+def test_zero_collected_tests_does_not_pass():
+    task = make_task(
+        tests=(
+            "import pytest\n"
+            "@pytest.mark.skip(reason='skipped')\n"
+            "def test_skipped():\n    assert True\n"
+        )
+    )
+    result = run_task(task)
+    assert not result.passed
