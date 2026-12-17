@@ -106,8 +106,14 @@ def calibrate(
     low: float = DEFAULT_LOW,
     high: float = DEFAULT_HIGH,
     on_attempt: AttemptHook | None = None,
+    max_attempts: int | None = None,
 ) -> CalibrationResult:
     """Run the solver on the task several times and measure its solve rate.
+
+    attempts is the minimum number of tries. If max_attempts is larger, the
+    solver keeps going after that, one try at a time, until the verdict is
+    confident (see is_confident) or max_attempts is reached. Tasks that are
+    clearly easy or clearly hard therefore stop early and save requests.
 
     The task's own golden solution must pass first. If it does not, the task
     is broken and measuring a solver on it would be meaningless.
@@ -119,6 +125,10 @@ def calibrate(
         raise ValueError("attempts must be at least 1")
     if not 0.0 <= low <= high <= 1.0:
         raise ValueError("low and high must satisfy 0 <= low <= high <= 1")
+    if max_attempts is None:
+        max_attempts = attempts
+    if max_attempts < attempts:
+        raise ValueError("max_attempts must be at least attempts")
 
     golden = verify_golden(task, timeout=timeout)
     if not golden.passed:
@@ -133,7 +143,8 @@ def calibrate(
     passes = 0
     timeouts = 0
     failure_counts = Counter()
-    for index in range(1, attempts + 1):
+    done = 0
+    for index in range(1, max_attempts + 1):
         code = solver(task)
         result = run_task(task, solution=code, timeout=timeout)
         if result.passed:
@@ -144,13 +155,16 @@ def calibrate(
             timeouts += 1
         if on_attempt is not None:
             on_attempt(index, code, result)
+        done = index
+        if done >= attempts and is_confident(*wilson_interval(passes, done), low, high):
+            break
 
-    solve_rate = passes / attempts
-    ci_low, ci_high = wilson_interval(passes, attempts)
+    solve_rate = passes / done
+    ci_low, ci_high = wilson_interval(passes, done)
 
     return CalibrationResult(
         task_id=task.id,
-        attempts=attempts,
+        attempts=done,
         passes=passes,
         timeouts=timeouts,
         solve_rate=solve_rate,
