@@ -2,8 +2,8 @@
 
 A solver is any function that takes a Task and returns solution code as text.
 calibrate() runs the solver several times, runs the task's tests on each
-answer, and reports the solve rate, a confidence interval, a verdict and
-which tests failed most often.
+answer, and reports the solve rate, a confidence interval, a verdict, whether
+the verdict can be trusted, and which tests failed most often.
 """
 
 import math
@@ -39,6 +39,7 @@ class CalibrationResult:
     ci_high: float
     verdict: str  # "too_hard", "in_range" or "too_easy"
     failed_tests: dict[str, int] = field(default_factory=dict)  # test name -> attempts it failed in
+    confident: bool = True  # False when the 95% interval is too wide to trust the verdict
 
 
 def wilson_interval(passes: int, attempts: int, z: float = 1.96) -> tuple[float, float]:
@@ -69,6 +70,23 @@ def classify(solve_rate: float, low: float = DEFAULT_LOW, high: float = DEFAULT_
     if solve_rate > high:
         return "too_easy"
     return "in_range"
+
+
+def is_confident(
+    ci_low: float,
+    ci_high: float,
+    low: float = DEFAULT_LOW,
+    high: float = DEFAULT_HIGH,
+) -> bool:
+    """Say whether the whole 95% interval agrees with the verdict.
+
+    True when the interval is entirely below the target band, entirely above
+    it, or entirely inside it. False when it crosses an edge of the band,
+    which means more attempts are needed before trusting the label.
+    """
+    if ci_high < low or ci_low > high:
+        return True
+    return ci_low >= low and ci_high <= high
 
 
 def parse_failed_tests(output: str) -> list[str]:
@@ -140,4 +158,5 @@ def calibrate(
         ci_high=ci_high,
         verdict=classify(solve_rate, low, high),
         failed_tests=dict(failure_counts.most_common()),
+        confident=is_confident(ci_low, ci_high, low, high),
     )

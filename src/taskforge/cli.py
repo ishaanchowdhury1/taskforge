@@ -60,6 +60,8 @@ def format_result(result: CalibrationResult) -> str:
     )
     if result.timeouts:
         line += f"  [{result.timeouts} timeout(s)]"
+    if not result.confident:
+        line += "  [not sure yet: needs more attempts]"
     return line
 
 
@@ -126,6 +128,7 @@ def run_calibrate(args: argparse.Namespace) -> int:
     print(f"model: {model}   attempts per task: {args.attempts}   temperature: {args.temperature}\n")
 
     counts = {"too_hard": 0, "in_range": 0, "too_easy": 0}
+    unsure = 0
     problems = 0
     for folder in folders:
         try:
@@ -154,15 +157,20 @@ def run_calibrate(args: argparse.Namespace) -> int:
             continue
 
         counts[result.verdict] += 1
+        if not result.confident:
+            unsure += 1
         print(format_result(result))
         details = format_failures(result)
         if details:
             print(details)
 
-    print(
+    summary = (
         f"\nsummary: {counts['in_range']} in_range, "
         f"{counts['too_easy']} too_easy, {counts['too_hard']} too_hard"
     )
+    if unsure:
+        summary += f" ({unsure} not sure yet)"
+    print(summary)
     return 1 if problems else 0
 
 
