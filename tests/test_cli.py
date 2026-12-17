@@ -2,6 +2,7 @@ from taskforge.cli import main
 
 WRONG_SOLUTION = "def reverse(s):\n    return s\n"
 GOOD_REPLY = "```python\ndef reverse(s):\n    return s[::-1]\n```"
+WRONG_REPLY = "```python\ndef reverse(s):\n    return s\n```"
 
 
 def test_verify_passes_for_good_task(make_task_folder, capsys):
@@ -58,6 +59,7 @@ def test_calibrate_with_a_fake_model(make_task_folder, fake_server, monkeypatch,
     assert "too_easy" in output
     assert "3/3" in output
     assert "summary: 0 in_range, 1 too_easy, 0 too_hard" in output
+    assert "failed most often" not in output
     assert server.requests[0]["authorization"] == "Bearer secret"
 
 
@@ -105,3 +107,34 @@ def test_calibrate_reports_a_broken_task_and_continues(make_task_folder, fake_se
     assert code == 1
     assert "ERROR" in capsys.readouterr().out
     assert server.requests == []
+
+
+def test_calibrate_shows_failed_tests_and_saves_attempts(
+    make_task_folder, fake_server, tmp_path, capsys
+):
+    server = fake_server([WRONG_REPLY, GOOD_REPLY])
+    folder = make_task_folder()
+    out = tmp_path / "out"
+
+    code = main(
+        [
+            "calibrate",
+            str(folder),
+            "--model",
+            "test-model",
+            "--base-url",
+            server.base_url,
+            "--attempts",
+            "2",
+            "--save-attempts",
+            str(out),
+        ]
+    )
+
+    output = capsys.readouterr().out
+    assert code == 0
+    assert "failed most often: test_basic (1/2)" in output
+    saved = sorted(path.name for path in (out / "reverse-string").iterdir())
+    assert saved == ["attempt-01-fail.log", "attempt-01-fail.py", "attempt-02-pass.py"]
+    log = (out / "reverse-string" / "attempt-01-fail.log").read_text(encoding="utf-8")
+    assert "test_basic" in log
