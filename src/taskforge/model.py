@@ -4,6 +4,11 @@ Works with any server that speaks the OpenAI chat completions format:
 Groq, OpenRouter, OpenAI, a local Ollama server and many others.
 Only the Python standard library is used, so nothing extra is needed.
 
+Free API plans have tight rate limits. When the API answers "too many
+requests" and says how long to wait, the solver waits exactly that long
+and tries again. If the wait is very long (for example a daily limit), it
+stops with a clear message instead of hanging.
+
 Warning: calibration runs code written by a model. The runner is not a
 secure sandbox yet, so run it on a throwaway machine (for example
 GitHub Actions), not on a computer with private files.
@@ -14,7 +19,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from taskforge.schema import Task
 
@@ -29,6 +34,9 @@ SYSTEM_PROMPT = (
 )
 
 FENCE = re.compile(r"```[a-zA-Z0-9_+-]*[ \t]*\n(.*?)```", re.DOTALL)
+RETRY_HINT = re.compile(r"try again in ([0-9hms.]+)", re.IGNORECASE)
+WAIT_UNIT = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
+WAIT_FACTORS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 
 
 class ModelError(RuntimeError):
@@ -60,6 +68,28 @@ def extract_code(reply: str) -> str:
     return reply.strip() + "\n"
 
 
+def parse_wait_hint(headers: Mapping[str, str] | None, text: str) -> float | None:
+    """Seconds the API asks us to wait, or None if it does not say.
+
+    Looks at a Retry-After header first, then at text like
+    "Please try again in 5.03s" (also understands 250ms, 1m27.2s and 2h3m).
+    """
+    if headers is not None:
+        value = headers.get("Retry-After")
+        if value:
+            try:
+                return max(0.0, float(value))
+            except ValueError:
+                pass
+    match = RETRY_HINT.search(text)
+    if not match:
+        return None
+    parts = WAIT_UNIT.findall(match.group(1))
+    if not parts:
+        return None
+    return sum(float(number) * WAIT_FACTORS[unit] for number, unit in parts)
+
+
 class OpenAICompatibleSolver:
     """A solver that asks a chat model. Call it with a Task to get solution code."""
 
@@ -69,9 +99,10 @@ class OpenAICompatibleSolver:
         base_url: str = DEFAULT_BASE_URL,
         api_key: str | None = None,
         temperature: float = 0.8,
-        request_timeout: float = 60.0,
-        max_retries: int = 3,
+        request_timeout: float = 120.0,
+        max_retries: int = 8,
         retry_delay: float = 2.0,
+        max_wait: float = 120.0,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.model = model
@@ -81,6 +112,7 @@ class OpenAICompatibleSolver:
         self.request_timeout = request_timeout
         self.max_retries = max_retries
         self.retry_delay = retry_delay
+        self.max_wait = max_wait
         self._sleep = sleep
 
     def __call__(self, task: Task) -> str:
@@ -102,20 +134,29 @@ class OpenAICompatibleSolver:
         last_error = "unknown error"
         for attempt in range(self.max_retries + 1):
             request = urllib.request.Request(url, data=data, headers=headers, method="POST")
+            delay = self.retry_delay * 2**attempt
             try:
                 with urllib.request.urlopen(request, timeout=self.request_timeout) as response:
                     raw = response.read().decode("utf-8")
                 return self._read_reply(raw)
             except urllib.error.HTTPError as error:
-                detail = error.read().decode("utf-8", errors="replace")[:300]
-                last_error = f"HTTP {error.code}: {detail}"
+                body = error.read().decode("utf-8", errors="replace")
+                last_error = f"HTTP {error.code}: {body[:300]}"
                 if error.code not in RETRY_STATUS_CODES:
                     raise ModelError(last_error) from error
+                hint = parse_wait_hint(error.headers, body)
+                if hint is not None:
+                    if hint > self.max_wait:
+                        raise ModelError(
+                            f"the API asks us to wait {hint:.0f}s, more than the allowed "
+                            f"{self.max_wait:.0f}s (daily limit reached?). {last_error}"
+                        ) from error
+                    delay = hint + 1.0
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
                 last_error = f"could not reach {url}: {error}"
 
             if attempt < self.max_retries:
-                self._sleep(self.retry_delay * 2**attempt)
+                self._sleep(delay)
 
         raise ModelError(f"giving up after {self.max_retries + 1} attempts ({last_error})")
 
