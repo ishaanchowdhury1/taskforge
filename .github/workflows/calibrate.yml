@@ -8,9 +8,17 @@ on:
         required: true
         default: "openai/gpt-oss-20b"
       attempts:
-        description: "Tries per task"
+        description: "Minimum tries per task"
         required: true
         default: "10"
+      max_attempts:
+        description: "Keep trying up to this many times while a task is not sure yet (same as minimum = no extra tries)"
+        required: true
+        default: "10"
+      path:
+        description: "Task folder, or tasks for all of them"
+        required: true
+        default: "tasks"
       base_url:
         description: "API address (OpenAI chat format)"
         required: true
@@ -36,9 +44,11 @@ jobs:
           TASKFORGE_BASE_URL: ${{ inputs.base_url }}
           TASKFORGE_REASONING_EFFORT: low
           ATTEMPTS: ${{ inputs.attempts }}
+          MAX_ATTEMPTS: ${{ inputs.max_attempts }}
+          TASK_PATH: ${{ inputs.path }}
         run: |
           set -o pipefail
-          taskforge calibrate tasks --attempts "$ATTEMPTS" --save-attempts attempts | tee report.txt
+          taskforge calibrate "$TASK_PATH" --attempts "$ATTEMPTS" --max-attempts "$MAX_ATTEMPTS" --save-attempts attempts | tee report.txt
       - name: Show the report in the run summary
         if: always()
         run: |
