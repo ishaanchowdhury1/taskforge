@@ -15,6 +15,7 @@ from pathlib import Path
 
 from taskforge.calibrate import CalibrationResult, calibrate
 from taskforge.flaky import FlakyResult, check_flaky
+from taskforge.hacks import HackResult, check_hacks
 from taskforge.loader import TaskLoadError, find_task_folders, load_task
 from taskforge.model import DEFAULT_BASE_URL, ModelError, OpenAICompatibleSolver
 from taskforge.mutation import StrengthResult, evaluate_strength
@@ -314,6 +315,46 @@ def run_flaky(path: str, runs: int = 5, timeout: float = DEFAULT_TIMEOUT) -> int
     return 1 if problems else 0
 
 
+def format_hack_result(result: HackResult) -> str:
+    if result.clean:
+        return f"CLEAN    {result.task_id:<24} 0/{result.total_cheats} cheats passed"
+    cheats = ", ".join(result.passed_cheats)
+    return (
+        f"HACKED   {result.task_id:<24} "
+        f"{len(result.passed_cheats)}/{result.total_cheats} cheats passed ({cheats})"
+    )
+
+
+def run_hacks(path: str, timeout: float = DEFAULT_TIMEOUT) -> int:
+    """Test every task at the path against trivial cheating solutions."""
+    try:
+        folders = find_task_folders(path)
+    except TaskLoadError as error:
+        print(f"error: {error}")
+        return 2
+    if not folders:
+        print(f"error: no tasks found in {path}")
+        return 2
+
+    hacked = 0
+    for folder in folders:
+        try:
+            task = load_task(folder)
+        except TaskLoadError as error:
+            print(f"INVALID  {folder.name}")
+            print(f"         {error}")
+            hacked += 1
+            continue
+
+        result = check_hacks(task, timeout=timeout)
+        print(format_hack_result(result))
+        if not result.clean:
+            hacked += 1
+
+    print(f"\n{len(folders)} task(s), {hacked} vulnerable")
+    return 1 if hacked else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taskforge",
@@ -433,6 +474,20 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="seconds allowed per test run (default: 10)",
     )
+
+    hacks_parser = subparsers.add_parser(
+        "hacks",
+        help="try trivial cheating solutions to check for reward hacking",
+    )
+    hacks_parser.add_argument(
+        "path", help="a task folder, or a folder that contains task folders"
+    )
+    hacks_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT,
+        help="seconds allowed per cheat run (default: 10)",
+    )
     return parser
 
 
@@ -452,4 +507,6 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.command == "flaky":
         return run_flaky(args.path, runs=args.runs, timeout=args.timeout)
+    if args.command == "hacks":
+        return run_hacks(args.path, timeout=args.timeout)
     return 2

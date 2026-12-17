@@ -10,10 +10,12 @@ environment variables that look like secrets are not passed to the solution.
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +25,7 @@ from taskforge.schema import Task
 DEFAULT_TIMEOUT = 10.0
 MAX_OUTPUT_CHARS = 5000
 SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
+PASSED_SUMMARY = re.compile(r"\b([1-9]\d*)\s+passed\b")
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,29 @@ def _clean_environment() -> dict[str, str]:
     return env
 
 
+def _pytest_reported_pass(stdout: str, junit_path: Path) -> bool:
+    """Confirm pytest finished normally and reported at least one passing test."""
+    if not PASSED_SUMMARY.search(stdout) or not junit_path.is_file():
+        return False
+    try:
+        root = ET.parse(junit_path).getroot()
+    except ET.ParseError:
+        return False
+    suites = [root] if root.tag == "testsuite" else root.findall(".//testsuite")
+    if not suites:
+        return False
+    passed_tests = 0
+    for suite in suites:
+        total = int(suite.attrib.get("tests", 0))
+        failures = int(suite.attrib.get("failures", 0))
+        errors = int(suite.attrib.get("errors", 0))
+        skipped = int(suite.attrib.get("skipped", 0))
+        if failures or errors:
+            return False
+        passed_tests += total - failures - errors - skipped
+    return passed_tests >= 1
+
+
 def run_task(
     task: Task,
     solution: str | None = None,
@@ -76,8 +102,11 @@ def run_task(
 
     env = _clean_environment()
 
-    with tempfile.TemporaryDirectory(prefix="taskforge-") as workdir:
-        folder = Path(workdir)
+    with tempfile.TemporaryDirectory(prefix="taskforge-") as rootdir:
+        root = Path(rootdir)
+        folder = root / "work"
+        folder.mkdir()
+        junit_path = root / "junit.xml"
         (folder / "solution.py").write_text(code, encoding="utf-8")
         (folder / "test_solution.py").write_text(task.tests, encoding="utf-8")
         if extra_files:
@@ -91,6 +120,7 @@ def run_task(
             "-q",
             "-p",
             "no:cacheprovider",
+            f"--junitxml={junit_path}",
             *(extra_pytest_args or ()),
             "test_solution.py",
         ]
@@ -99,7 +129,7 @@ def run_task(
         try:
             completed = subprocess.run(
                 command,
-                cwd=workdir,
+                cwd=folder,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -116,11 +146,13 @@ def run_task(
                 duration=time.monotonic() - start,
             )
 
+        stdout = _to_text(completed.stdout)
+        passed = completed.returncode == 0 and _pytest_reported_pass(stdout, junit_path)
         return RunResult(
-            passed=completed.returncode == 0,
+            passed=passed,
             timed_out=False,
             returncode=completed.returncode,
-            stdout=_to_text(completed.stdout),
+            stdout=stdout,
             stderr=_to_text(completed.stderr),
             duration=time.monotonic() - start,
         )
