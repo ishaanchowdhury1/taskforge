@@ -30,11 +30,25 @@ def test_result_has_no_seconds():
 def test_step_values():
     assert next_run("*/15 * * * *", datetime(2024, 1, 1, 12, 7)) == datetime(2024, 1, 1, 12, 15)
     assert next_run("*/15 * * * *", datetime(2024, 1, 1, 12, 45)) == datetime(2024, 1, 1, 13, 0)
+    assert next_run("*/1 * * * *", datetime(2024, 1, 1, 12, 0)) == datetime(2024, 1, 1, 12, 1)
+    assert next_run("*/2 * * * *", datetime(2024, 1, 1, 12, 1)) == datetime(2024, 1, 1, 12, 2)
+    assert next_run("0 */12 * * *", datetime(2024, 1, 1, 13, 0)) == datetime(2024, 1, 2, 0, 0)
 
 
 def test_range_with_step():
     assert next_run("10-40/10 * * * *", datetime(2024, 1, 1, 12, 41)) == datetime(2024, 1, 1, 13, 10)
     assert next_run("10-40/10 * * * *", datetime(2024, 1, 1, 12, 25)) == datetime(2024, 1, 1, 12, 30)
+    assert next_run("1-5/1 * * * *", datetime(2024, 1, 1, 12, 3)) == datetime(2024, 1, 1, 12, 4)
+    assert next_run("1-5/2 * * * *", datetime(2024, 1, 1, 12, 3)) == datetime(2024, 1, 1, 12, 5)
+
+
+def test_single_value_range():
+    assert next_run("5-5 10-10 * * *", datetime(2024, 1, 1, 10, 0)) == datetime(2024, 1, 1, 10, 5)
+    assert next_run("5-5/2 10-10/1 * * *", datetime(2024, 1, 1, 10, 5)) == datetime(2024, 1, 2, 10, 5)
+
+
+def test_highest_allowed_values():
+    assert next_run("59 23 31 12 6", datetime(2024, 12, 30, 0, 0)) == datetime(2024, 12, 31, 23, 59)
 
 
 def test_lists_and_ranges():
@@ -115,12 +129,18 @@ def test_month_restriction():
         " * * * * *",
         "60 * * * *",
         "* 24 * * *",
+        "0 0,24 * * *",
         "* * 0 * *",
         "* * 32 * *",
+        "0 0 1,32 * *",
         "* * * 0 *",
         "* * * 13 *",
+        "0 0 * 1,13 *",
         "* * * * 7",
+        "0 0 * * 0,7",
         "*/0 * * * *",
+        "\u0662 * * * *",
+        "*/\u0662 * * * *",
         "5-1 * * * *",
         "a * * * *",
         "-5 * * * *",
@@ -134,6 +154,11 @@ def test_month_restriction():
 def test_invalid_expressions(expression):
     with pytest.raises(ValueError):
         next_run(expression, datetime(2024, 1, 1))
+
+
+def test_ten_year_boundary():
+    # Eight-year gap across 2100 is within the 10-year limit.
+    assert next_run("0 0 29 2 *", datetime(2096, 2, 29, 0, 0)) == datetime(2104, 2, 29, 0, 0)
 
 
 def test_impossible_schedules_raise():
