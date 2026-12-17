@@ -16,6 +16,7 @@ from pathlib import Path
 from taskforge.calibrate import CalibrationResult, calibrate
 from taskforge.flaky import FlakyResult, check_flaky
 from taskforge.hacks import HackResult, check_hacks
+from taskforge.lint import DEFAULT_SIMILARITY_THRESHOLD, lint_tasks
 from taskforge.loader import TaskLoadError, find_task_folders, load_task
 from taskforge.model import DEFAULT_BASE_URL, ModelError, OpenAICompatibleSolver
 from taskforge.mutation import StrengthResult, evaluate_strength
@@ -355,6 +356,54 @@ def run_hacks(path: str, timeout: float = DEFAULT_TIMEOUT) -> int:
     return 1 if hacked else 0
 
 
+def run_lint(
+    path: str,
+    similarity: float = DEFAULT_SIMILARITY_THRESHOLD,
+) -> int:
+    """Check tasks for duplicate prompts, solution leakage, and single-input tests."""
+    if not 0.0 < similarity <= 1.0:
+        print("error: --similarity must be between 0.0 and 1.0")
+        return 2
+
+    try:
+        folders = find_task_folders(path)
+    except TaskLoadError as error:
+        print(f"error: {error}")
+        return 2
+    if not folders:
+        print(f"error: no tasks found in {path}")
+        return 2
+
+    tasks = []
+    invalid = 0
+    for folder in folders:
+        try:
+            tasks.append(load_task(folder))
+        except TaskLoadError as error:
+            print(f"INVALID  {folder.name}")
+            print(f"         {error}")
+            invalid += 1
+
+    result = lint_tasks(tasks, similarity_threshold=similarity)
+    issues_by_task: dict[str, list[str]] = {t.id: [] for t in tasks}
+    for issue in result.issues:
+        issues_by_task[issue.task_id].append(issue.message)
+
+    flagged = invalid
+    for task in tasks:
+        messages = issues_by_task[task.id]
+        if messages:
+            flagged += 1
+            print(f"WARN     {task.id}")
+            for msg in messages:
+                print(f"         - {msg}")
+        else:
+            print(f"OK       {task.id}")
+
+    print(f"\n{len(folders)} task(s), {flagged} with lint issue(s)")
+    return 1 if flagged else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taskforge",
@@ -488,6 +537,20 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="seconds allowed per cheat run (default: 10)",
     )
+
+    lint_parser = subparsers.add_parser(
+        "lint",
+        help="check for duplicate prompts, answer leakage, and single-input tests",
+    )
+    lint_parser.add_argument(
+        "path", help="a task folder, or a folder that contains task folders"
+    )
+    lint_parser.add_argument(
+        "--similarity",
+        type=float,
+        default=DEFAULT_SIMILARITY_THRESHOLD,
+        help="prompt token overlap threshold in (0, 1] (default: 0.8)",
+    )
     return parser
 
 
@@ -509,4 +572,6 @@ def main(argv: list[str] | None = None) -> int:
         return run_flaky(args.path, runs=args.runs, timeout=args.timeout)
     if args.command == "hacks":
         return run_hacks(args.path, timeout=args.timeout)
+    if args.command == "lint":
+        return run_lint(args.path, similarity=args.similarity)
     return 2
