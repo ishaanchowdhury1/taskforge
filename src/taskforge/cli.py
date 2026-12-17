@@ -16,6 +16,7 @@ from pathlib import Path
 from taskforge.calibrate import CalibrationResult, calibrate
 from taskforge.loader import TaskLoadError, find_task_folders, load_task
 from taskforge.model import DEFAULT_BASE_URL, ModelError, OpenAICompatibleSolver
+from taskforge.mutation import StrengthResult, evaluate_strength
 from taskforge.runner import DEFAULT_TIMEOUT, RunResult, verify_golden
 
 
@@ -181,6 +182,86 @@ def run_calibrate(args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
+def format_strength_result(result: StrengthResult, min_score: float) -> str:
+    label = "STRONG" if result.strong else "WEAK"
+    return (
+        f"{label:<7}  {result.task_id:<24} "
+        f"{result.killed}/{result.total} = {result.score:.0%}  "
+        f"(min {min_score:.0%})"
+    )
+
+
+def run_strength(
+    path: str,
+    max_mutants: int = 40,
+    seed: int = 0,
+    min_score: float = 0.8,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> int:
+    """Measure test strength for every task at the path using mutation testing.
+
+    Surviving mutants may include harmless equivalent mutants, so survivors are
+    listed as a review checklist rather than proof of weak tests.
+    """
+    if max_mutants < 1:
+        print("error: --max-mutants must be at least 1")
+        return 2
+    if not 0.0 <= min_score <= 1.0:
+        print("error: --min-score must be between 0.0 and 1.0")
+        return 2
+
+    try:
+        folders = find_task_folders(path)
+    except TaskLoadError as error:
+        print(f"error: {error}")
+        return 2
+    if not folders:
+        print(f"error: no tasks found in {path}")
+        return 2
+
+    weak_or_failed = 0
+    any_survivors = False
+    for folder in folders:
+        try:
+            task = load_task(folder)
+        except TaskLoadError as error:
+            print(f"INVALID  {folder.name}")
+            print(f"         {error}")
+            weak_or_failed += 1
+            continue
+
+        try:
+            result = evaluate_strength(
+                task,
+                max_mutants=max_mutants,
+                seed=seed,
+                min_score=min_score,
+                timeout=timeout,
+            )
+        except ValueError as error:
+            print(f"ERROR    {task.id}: {error}")
+            weak_or_failed += 1
+            continue
+
+        print(format_strength_result(result, min_score))
+        if result.survivors:
+            any_survivors = True
+            shown = result.survivors[:8]
+            print("         surviving mutants:")
+            for mutant in shown:
+                print(f"           line {mutant.lineno}: {mutant.description}")
+            extra = len(result.survivors) - len(shown)
+            if extra > 0:
+                print(f"           ... and {extra} more")
+        if not result.strong:
+            weak_or_failed += 1
+
+    if any_survivors:
+        print("\nnote: some surviving mutants can be harmless equivalent mutants; review before changing tests.")
+    print(f"\n{len(folders)} task(s), {weak_or_failed} below {min_score:.0%}")
+    return 1 if weak_or_failed else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taskforge",
@@ -248,6 +329,38 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="save every attempt's code (and test output when it failed) under this folder",
     )
+
+    strength_parser = subparsers.add_parser(
+        "strength",
+        help="measure test strength by mutating each task's golden solution",
+    )
+    strength_parser.add_argument(
+        "path", help="a task folder, or a folder that contains task folders"
+    )
+    strength_parser.add_argument(
+        "--max-mutants",
+        type=int,
+        default=40,
+        help="maximum mutants to test per task (default: 40)",
+    )
+    strength_parser.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="random seed used when sampling mutants (default: 0)",
+    )
+    strength_parser.add_argument(
+        "--min-score",
+        type=float,
+        default=0.8,
+        help="minimum required killed fraction between 0.0 and 1.0 (default: 0.8)",
+    )
+    strength_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT,
+        help="maximum seconds allowed per mutant run (default: 10)",
+    )
     return parser
 
 
@@ -257,4 +370,12 @@ def main(argv: list[str] | None = None) -> int:
         return run_verify(args.path, args.timeout)
     if args.command == "calibrate":
         return run_calibrate(args)
+    if args.command == "strength":
+        return run_strength(
+            args.path,
+            max_mutants=args.max_mutants,
+            seed=args.seed,
+            min_score=args.min_score,
+            timeout=args.timeout,
+        )
     return 2
