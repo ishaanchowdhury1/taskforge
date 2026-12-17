@@ -116,6 +116,11 @@ def run_calibrate(args: argparse.Namespace) -> int:
         print(f"error: no tasks found in {args.path}")
         return 2
 
+    max_attempts = args.max_attempts or args.attempts
+    if max_attempts < args.attempts:
+        print("error: --max-attempts must be at least --attempts")
+        return 2
+
     solver = OpenAICompatibleSolver(
         model=model,
         base_url=base_url,
@@ -125,7 +130,8 @@ def run_calibrate(args: argparse.Namespace) -> int:
         reasoning_effort=effort,
     )
     save_root = Path(args.save_attempts) if args.save_attempts else None
-    print(f"model: {model}   attempts per task: {args.attempts}   temperature: {args.temperature}\n")
+    tries = str(args.attempts) if max_attempts == args.attempts else f"{args.attempts}-{max_attempts}"
+    print(f"model: {model}   attempts per task: {tries}   temperature: {args.temperature}\n")
 
     counts = {"too_hard": 0, "in_range": 0, "too_easy": 0}
     unsure = 0
@@ -147,6 +153,7 @@ def run_calibrate(args: argparse.Namespace) -> int:
                 attempts=args.attempts,
                 timeout=args.timeout,
                 on_attempt=saver,
+                max_attempts=max_attempts,
             )
         except ModelError as error:
             print(f"error: the model API failed on {task.id}: {error}")
@@ -209,6 +216,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     calibrate_parser.add_argument(
         "--attempts", type=int, default=10, help="tries per task (default: 10)"
+    )
+    calibrate_parser.add_argument(
+        "--max-attempts",
+        type=int,
+        help="keep trying up to this many times while the verdict is not sure yet "
+        "(default: same as --attempts, so no extra tries)",
     )
     calibrate_parser.add_argument(
         "--temperature", type=float, default=0.8, help="model temperature (default: 0.8)"
