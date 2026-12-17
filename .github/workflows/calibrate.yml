@@ -34,6 +34,7 @@ jobs:
           TASKFORGE_API_KEY: ${{ secrets.TASKFORGE_API_KEY }}
           TASKFORGE_MODEL: ${{ inputs.model }}
           TASKFORGE_BASE_URL: ${{ inputs.base_url }}
+          TASKFORGE_REASONING_EFFORT: low
           ATTEMPTS: ${{ inputs.attempts }}
         run: |
           set -o pipefail

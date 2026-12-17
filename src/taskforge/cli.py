@@ -103,6 +103,7 @@ def run_calibrate(args: argparse.Namespace) -> int:
         return 2
     base_url = args.base_url or os.environ.get("TASKFORGE_BASE_URL") or DEFAULT_BASE_URL
     api_key = os.environ.get("TASKFORGE_API_KEY")
+    effort = args.reasoning_effort or os.environ.get("TASKFORGE_REASONING_EFFORT") or None
 
     try:
         folders = find_task_folders(args.path)
@@ -118,6 +119,8 @@ def run_calibrate(args: argparse.Namespace) -> int:
         base_url=base_url,
         api_key=api_key,
         temperature=args.temperature,
+        max_tokens=args.max_tokens,
+        reasoning_effort=effort,
     )
     save_root = Path(args.save_attempts) if args.save_attempts else None
     print(f"model: {model}   attempts per task: {args.attempts}   temperature: {args.temperature}\n")
@@ -201,6 +204,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     calibrate_parser.add_argument(
         "--temperature", type=float, default=0.8, help="model temperature (default: 0.8)"
+    )
+    calibrate_parser.add_argument(
+        "--max-tokens",
+        type=int,
+        default=3000,
+        help="most tokens the model may write per answer (default: 3000)",
+    )
+    calibrate_parser.add_argument(
+        "--reasoning-effort",
+        choices=["low", "medium", "high"],
+        help="how long a reasoning model thinks (or set TASKFORGE_REASONING_EFFORT)",
     )
     calibrate_parser.add_argument(
         "--timeout",

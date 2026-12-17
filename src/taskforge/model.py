@@ -9,6 +9,11 @@ requests" and says how long to wait, the solver waits exactly that long
 and tries again. If the wait is very long (for example a daily limit), it
 stops with a clear message instead of hanging.
 
+Reasoning models think before they answer. On a hard task they can use up
+their whole budget thinking and send back an empty reply. The solver limits
+the answer length, can ask the model to think less, and asks again when a
+reply is empty.
+
 Warning: calibration runs code written by a model. The runner is not a
 secure sandbox yet, so run it on a throwaway machine (for example
 GitHub Actions), not on a computer with private files.
@@ -99,6 +104,9 @@ class OpenAICompatibleSolver:
         base_url: str = DEFAULT_BASE_URL,
         api_key: str | None = None,
         temperature: float = 0.8,
+        max_tokens: int = 3000,
+        reasoning_effort: str | None = None,
+        empty_retries: int = 2,
         request_timeout: float = 120.0,
         max_retries: int = 8,
         retry_delay: float = 2.0,
@@ -109,6 +117,9 @@ class OpenAICompatibleSolver:
         self.base_url = base_url
         self.api_key = api_key
         self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.reasoning_effort = reasoning_effort
+        self.empty_retries = empty_retries
         self.request_timeout = request_timeout
         self.max_retries = max_retries
         self.retry_delay = retry_delay
@@ -116,7 +127,14 @@ class OpenAICompatibleSolver:
         self._sleep = sleep
 
     def __call__(self, task: Task) -> str:
-        reply = self._chat(build_messages(task))
+        messages = build_messages(task)
+        reply = ""
+        # Reasoning models sometimes spend their whole budget thinking and send
+        # back no answer at all. Ask again a few times before giving up.
+        for _ in range(self.empty_retries + 1):
+            reply = self._chat(messages)
+            if reply.strip():
+                break
         return extract_code(reply)
 
     def _chat(self, messages: list[dict[str, str]]) -> str:
@@ -125,7 +143,10 @@ class OpenAICompatibleSolver:
             "model": self.model,
             "messages": messages,
             "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
         }
+        if self.reasoning_effort:
+            payload["reasoning_effort"] = self.reasoning_effort
         data = json.dumps(payload).encode("utf-8")
         headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
         if self.api_key:
