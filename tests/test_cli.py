@@ -1,6 +1,7 @@
 from taskforge.cli import main
 
 WRONG_SOLUTION = "def reverse(s):\n    return s\n"
+GOOD_REPLY = "```python\ndef reverse(s):\n    return s[::-1]\n```"
 
 
 def test_verify_passes_for_good_task(make_task_folder, capsys):
@@ -32,3 +33,75 @@ def test_verify_a_folder_of_tasks(make_task_folder, tmp_path, capsys):
 
 def test_verify_with_no_tasks_is_an_error(tmp_path):
     assert main(["verify", str(tmp_path)]) == 2
+
+
+def test_calibrate_with_a_fake_model(make_task_folder, fake_server, monkeypatch, capsys):
+    server = fake_server([GOOD_REPLY] * 3)
+    monkeypatch.setenv("TASKFORGE_API_KEY", "secret")
+    folder = make_task_folder()
+
+    code = main(
+        [
+            "calibrate",
+            str(folder),
+            "--model",
+            "test-model",
+            "--base-url",
+            server.base_url,
+            "--attempts",
+            "3",
+        ]
+    )
+
+    output = capsys.readouterr().out
+    assert code == 0
+    assert "too_easy" in output
+    assert "3/3" in output
+    assert "summary: 0 in_range, 1 too_easy, 0 too_hard" in output
+    assert server.requests[0]["authorization"] == "Bearer secret"
+
+
+def test_calibrate_needs_a_model(make_task_folder, monkeypatch, capsys):
+    monkeypatch.delenv("TASKFORGE_MODEL", raising=False)
+    folder = make_task_folder()
+    assert main(["calibrate", str(folder)]) == 2
+    assert "no model" in capsys.readouterr().out
+
+
+def test_calibrate_stops_when_the_api_fails(make_task_folder, fake_server, capsys):
+    server = fake_server([(401, {"error": "bad key"})])
+    folder = make_task_folder()
+    code = main(
+        [
+            "calibrate",
+            str(folder),
+            "--model",
+            "test-model",
+            "--base-url",
+            server.base_url,
+            "--attempts",
+            "2",
+        ]
+    )
+    assert code == 2
+    assert "model API failed" in capsys.readouterr().out
+
+
+def test_calibrate_reports_a_broken_task_and_continues(make_task_folder, fake_server, capsys):
+    server = fake_server([])
+    folder = make_task_folder(solution=WRONG_SOLUTION)
+    code = main(
+        [
+            "calibrate",
+            str(folder),
+            "--model",
+            "test-model",
+            "--base-url",
+            server.base_url,
+            "--attempts",
+            "2",
+        ]
+    )
+    assert code == 1
+    assert "ERROR" in capsys.readouterr().out
+    assert server.requests == []
