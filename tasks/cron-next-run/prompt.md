@@ -11,7 +11,7 @@ Each field can be written as:
 - `*/s` or `a-b/s` : every `s`-th value. `*/s` starts at the lowest allowed value of the field, and `a-b/s` starts at `a`.
 - a comma-separated list of the forms above, for example `0,15,30-40/5`
 
-Allowed values: minute 0-59, hour 0-23, day-of-month 1-31, month 1-12, day-of-week 0-6 (0 is Sunday, 6 is Saturday). There are no names and no 7. A step is only allowed after `*` or a range, so `5/10` is invalid.
+Allowed values: minute 0-59, hour 0-23, day-of-month 1-31, month 1-12, day-of-week 0-6 (0 is Sunday, 6 is Saturday). There are no names and no 7. Numbers use the ASCII digits 0-9 only. A step is only allowed after `*` or a range, so `5/10` is invalid.
 
 Choosing the day:
 - A field is "restricted" if it is anything other than exactly `*`. So `*/2` is restricted.
