@@ -19,4 +19,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest
       - run: taskforge verify tasks
-      - run: taskforge strength tasks --min-score 0.7
+      - run: taskforge strength tasks --min-score 0.8
+      - run: taskforge flaky tasks --runs 3
+      - run: taskforge hacks tasks
+      - run: taskforge lint tasks
