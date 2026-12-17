@@ -80,7 +80,13 @@ def calibrate(
 
     golden = verify_golden(task, timeout=timeout)
     if not golden.passed:
-        raise ValueError(f"golden solution of task '{task.id}' does not pass its own tests")
+        details = (golden.stderr or golden.stdout).strip()[-500:]
+        message = f"golden solution of task '{task.id}' does not pass its own tests"
+        if golden.timed_out:
+            message += " (timed out)"
+        if details:
+            message += f"\n{details}"
+        raise ValueError(message)
 
     passes = 0
     timeouts = 0
