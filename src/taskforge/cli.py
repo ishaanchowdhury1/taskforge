@@ -2,7 +2,7 @@
 
 Usage:
     taskforge verify PATH
-    taskforge calibrate PATH --model MODEL
+    taskforge calibrate PATH --model MODEL [--save-attempts DIR]
 
 For calibrate, set TASKFORGE_API_KEY in the environment. The model and the
 API address can also come from TASKFORGE_MODEL and TASKFORGE_BASE_URL.
@@ -10,11 +10,13 @@ API address can also come from TASKFORGE_MODEL and TASKFORGE_BASE_URL.
 
 import argparse
 import os
+from collections.abc import Callable
+from pathlib import Path
 
 from taskforge.calibrate import CalibrationResult, calibrate
 from taskforge.loader import TaskLoadError, find_task_folders, load_task
 from taskforge.model import DEFAULT_BASE_URL, ModelError, OpenAICompatibleSolver
-from taskforge.runner import DEFAULT_TIMEOUT, verify_golden
+from taskforge.runner import DEFAULT_TIMEOUT, RunResult, verify_golden
 
 
 def run_verify(path: str, timeout: float) -> int:
@@ -61,6 +63,38 @@ def format_result(result: CalibrationResult) -> str:
     return line
 
 
+def format_failures(result: CalibrationResult, limit: int = 5) -> str | None:
+    """A line naming the tests that failed most often, or None if nothing failed."""
+    if not result.failed_tests:
+        return None
+    shown = list(result.failed_tests.items())[:limit]
+    text = ", ".join(f"{name} ({count}/{result.attempts})" for name, count in shown)
+    extra = len(result.failed_tests) - len(shown)
+    if extra > 0:
+        text += f", and {extra} more"
+    return f"           failed most often: {text}"
+
+
+def make_attempt_saver(root: Path, task_id: str) -> Callable[[int, str, RunResult], None]:
+    """Return a function that saves each attempt's code (and test output if it failed)."""
+    folder = root / task_id
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def save(index: int, code: str, result: RunResult) -> None:
+        if result.passed:
+            status = "pass"
+        elif result.timed_out:
+            status = "timeout"
+        else:
+            status = "fail"
+        (folder / f"attempt-{index:02d}-{status}.py").write_text(code, encoding="utf-8")
+        if not result.passed:
+            log = f"{result.stdout}\n{result.stderr}".strip() + "\n"
+            (folder / f"attempt-{index:02d}-{status}.log").write_text(log, encoding="utf-8")
+
+    return save
+
+
 def run_calibrate(args: argparse.Namespace) -> int:
     """Measure the solve rate of a model on every task at the path."""
     model = args.model or os.environ.get("TASKFORGE_MODEL")
@@ -85,6 +119,7 @@ def run_calibrate(args: argparse.Namespace) -> int:
         api_key=api_key,
         temperature=args.temperature,
     )
+    save_root = Path(args.save_attempts) if args.save_attempts else None
     print(f"model: {model}   attempts per task: {args.attempts}   temperature: {args.temperature}\n")
 
     counts = {"too_hard": 0, "in_range": 0, "too_easy": 0}
@@ -98,8 +133,15 @@ def run_calibrate(args: argparse.Namespace) -> int:
             problems += 1
             continue
 
+        saver = make_attempt_saver(save_root, task.id) if save_root else None
         try:
-            result = calibrate(task, solver, attempts=args.attempts, timeout=args.timeout)
+            result = calibrate(
+                task,
+                solver,
+                attempts=args.attempts,
+                timeout=args.timeout,
+                on_attempt=saver,
+            )
         except ModelError as error:
             print(f"error: the model API failed on {task.id}: {error}")
             return 2
@@ -110,6 +152,9 @@ def run_calibrate(args: argparse.Namespace) -> int:
 
         counts[result.verdict] += 1
         print(format_result(result))
+        details = format_failures(result)
+        if details:
+            print(details)
 
     print(
         f"\nsummary: {counts['in_range']} in_range, "
@@ -162,6 +207,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=DEFAULT_TIMEOUT,
         help="seconds allowed per test run (default: 10)",
+    )
+    calibrate_parser.add_argument(
+        "--save-attempts",
+        metavar="DIR",
+        help="save every attempt's code (and test output when it failed) under this folder",
     )
     return parser
 
