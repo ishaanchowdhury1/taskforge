@@ -6,7 +6,7 @@ on:
       model:
         description: "Model ID exactly as the provider lists it"
         required: true
-        default: "llama-3.1-8b-instant"
+        default: "openai/gpt-oss-20b"
       attempts:
         description: "Tries per task"
         required: true
