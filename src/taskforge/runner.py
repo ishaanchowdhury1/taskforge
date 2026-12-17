@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -64,6 +65,8 @@ def run_task(
     task: Task,
     solution: str | None = None,
     timeout: float = DEFAULT_TIMEOUT,
+    extra_files: Mapping[str, str] | None = None,
+    extra_pytest_args: Sequence[str] | None = None,
 ) -> RunResult:
     """Run the task's tests against a solution.
 
@@ -77,6 +80,9 @@ def run_task(
         folder = Path(workdir)
         (folder / "solution.py").write_text(code, encoding="utf-8")
         (folder / "test_solution.py").write_text(task.tests, encoding="utf-8")
+        if extra_files:
+            for filename, content in extra_files.items():
+                (folder / filename).write_text(content, encoding="utf-8")
 
         command = [
             sys.executable,
@@ -85,6 +91,7 @@ def run_task(
             "-q",
             "-p",
             "no:cacheprovider",
+            *(extra_pytest_args or ()),
             "test_solution.py",
         ]
 
