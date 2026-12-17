@@ -37,7 +37,7 @@ jobs:
           ATTEMPTS: ${{ inputs.attempts }}
         run: |
           set -o pipefail
-          taskforge calibrate tasks --attempts "$ATTEMPTS" | tee report.txt
+          taskforge calibrate tasks --attempts "$ATTEMPTS" --save-attempts attempts | tee report.txt
       - name: Show the report in the run summary
         if: always()
         run: |
@@ -50,4 +50,10 @@ jobs:
         with:
           name: calibration-report
           path: report.txt
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: attempts
+          path: attempts
           if-no-files-found: ignore
