@@ -2,20 +2,30 @@
 
 A solver is any function that takes a Task and returns solution code as text.
 calibrate() runs the solver several times, runs the task's tests on each
-answer, and reports the solve rate, a confidence interval and a verdict.
+answer, and reports the solve rate, a confidence interval, a verdict and
+which tests failed most often.
 """
 
 import math
+import re
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from taskforge.runner import DEFAULT_TIMEOUT, run_task, verify_golden
+from taskforge.runner import DEFAULT_TIMEOUT, RunResult, run_task, verify_golden
 from taskforge.schema import Task
 
 Solver = Callable[[Task], str]
+AttemptHook = Callable[[int, str, RunResult], None]
 
 DEFAULT_LOW = 0.10
 DEFAULT_HIGH = 0.30
+
+LOAD_ERROR = "(error while loading the solution)"
+FAILED_LINE = re.compile(
+    r"^(?:FAILED|ERROR) test_solution\.py(?:::(.+?))?(?: - .*)?$",
+    re.MULTILINE,
+)
 
 
 @dataclass(frozen=True)
@@ -28,6 +38,7 @@ class CalibrationResult:
     ci_low: float
     ci_high: float
     verdict: str  # "too_hard", "in_range" or "too_easy"
+    failed_tests: dict[str, int] = field(default_factory=dict)  # test name -> attempts it failed in
 
 
 def wilson_interval(passes: int, attempts: int, z: float = 1.96) -> tuple[float, float]:
@@ -60,6 +71,15 @@ def classify(solve_rate: float, low: float = DEFAULT_LOW, high: float = DEFAULT_
     return "in_range"
 
 
+def parse_failed_tests(output: str) -> list[str]:
+    """Read the names of the failed tests from pytest output.
+
+    A problem that stops the tests from loading at all (for example a syntax
+    error in the solution) is reported as one item named LOAD_ERROR.
+    """
+    return [name or LOAD_ERROR for name in FAILED_LINE.findall(output)]
+
+
 def calibrate(
     task: Task,
     solver: Solver,
@@ -67,11 +87,15 @@ def calibrate(
     timeout: float = DEFAULT_TIMEOUT,
     low: float = DEFAULT_LOW,
     high: float = DEFAULT_HIGH,
+    on_attempt: AttemptHook | None = None,
 ) -> CalibrationResult:
     """Run the solver on the task several times and measure its solve rate.
 
     The task's own golden solution must pass first. If it does not, the task
     is broken and measuring a solver on it would be meaningless.
+
+    on_attempt, if given, is called after every attempt with the attempt
+    number (starting at 1), the code the solver wrote and the RunResult.
     """
     if attempts < 1:
         raise ValueError("attempts must be at least 1")
@@ -90,12 +114,18 @@ def calibrate(
 
     passes = 0
     timeouts = 0
-    for _ in range(attempts):
-        result = run_task(task, solution=solver(task), timeout=timeout)
+    failure_counts = Counter()
+    for index in range(1, attempts + 1):
+        code = solver(task)
+        result = run_task(task, solution=code, timeout=timeout)
         if result.passed:
             passes += 1
+        else:
+            failure_counts.update(set(parse_failed_tests(result.stdout)))
         if result.timed_out:
             timeouts += 1
+        if on_attempt is not None:
+            on_attempt(index, code, result)
 
     solve_rate = passes / attempts
     ci_low, ci_high = wilson_interval(passes, attempts)
@@ -109,4 +139,5 @@ def calibrate(
         ci_low=ci_low,
         ci_high=ci_high,
         verdict=classify(solve_rate, low, high),
+        failed_tests=dict(failure_counts.most_common()),
     )

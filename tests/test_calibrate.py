@@ -1,6 +1,12 @@
 import pytest
 
-from taskforge.calibrate import calibrate, classify, wilson_interval
+from taskforge.calibrate import (
+    LOAD_ERROR,
+    calibrate,
+    classify,
+    parse_failed_tests,
+    wilson_interval,
+)
 from taskforge.schema import Task
 
 GOOD_SOLUTION = "def reverse(s):\n    return s[::-1]\n"
@@ -79,6 +85,7 @@ def test_always_correct_solver_is_too_easy():
     assert result.passes == 10
     assert result.solve_rate == 1.0
     assert result.verdict == "too_easy"
+    assert result.failed_tests == {}
 
 
 def test_always_wrong_solver_is_too_hard():
@@ -116,3 +123,54 @@ def test_timeouts_are_counted():
     assert result.passes == 0
     assert result.timeouts == 1
     assert result.verdict == "too_hard"
+
+
+def test_failed_tests_are_counted_per_attempt():
+    result = calibrate(make_task(), make_solver([True, False, False]), attempts=3)
+    assert result.passes == 1
+    assert result.failed_tests == {"test_basic": 2}
+
+
+def test_most_failed_tests_come_first():
+    tests = (
+        "from solution import reverse\n\n\n"
+        "def test_empty():\n    assert reverse('') == ''\n\n\n"
+        "def test_basic():\n    assert reverse('abc') == 'cba'\n"
+    )
+    result = calibrate(make_task(tests=tests), make_solver([False]), attempts=2)
+    assert result.failed_tests == {"test_basic": 2}
+
+
+def test_a_broken_solution_is_reported_as_a_load_error():
+    def broken_solver(task):
+        return "def reverse(s) return s"
+
+    result = calibrate(make_task(), broken_solver, attempts=2)
+    assert result.failed_tests == {LOAD_ERROR: 2}
+
+
+def test_on_attempt_is_called_for_every_attempt():
+    seen = []
+
+    def hook(index, code, run_result):
+        seen.append((index, code, run_result.passed))
+
+    calibrate(make_task(), make_solver([True, False]), attempts=2, on_attempt=hook)
+    assert seen == [(1, GOOD_SOLUTION, True), (2, WRONG_SOLUTION, False)]
+
+
+def test_parse_failed_tests():
+    output = (
+        "FAILED test_solution.py::test_basic - assert 'abc' == 'cba'\n"
+        "FAILED test_solution.py::test_invalid[5/10 * * * *] - Failed: DID NOT RAISE\n"
+        "FAILED test_solution.py::test_no_message\n"
+        "ERROR test_solution.py - SyntaxError: invalid syntax\n"
+        "2 failed in 0.1s\n"
+    )
+    assert parse_failed_tests(output) == [
+        "test_basic",
+        "test_invalid[5/10 * * * *]",
+        "test_no_message",
+        LOAD_ERROR,
+    ]
+    assert parse_failed_tests("1 passed in 0.01s") == []
