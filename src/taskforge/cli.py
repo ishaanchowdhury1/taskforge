@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from taskforge.calibrate import CalibrationResult, calibrate
+from taskforge.flaky import FlakyResult, check_flaky
 from taskforge.loader import TaskLoadError, find_task_folders, load_task
 from taskforge.model import DEFAULT_BASE_URL, ModelError, OpenAICompatibleSolver
 from taskforge.mutation import StrengthResult, evaluate_strength
@@ -262,6 +263,57 @@ def run_strength(
     return 1 if weak_or_failed else 0
 
 
+def format_flaky_result(result: FlakyResult) -> str:
+    if result.flaky:
+        label = "FLAKY"
+    elif not result.all_passed:
+        label = "FAIL"
+    else:
+        label = "STABLE"
+    timing = f"{result.min_duration:.2f}s-{result.max_duration:.2f}s"
+    line = (
+        f"{label:<7}  {result.task_id:<24} "
+        f"{result.passes}/{result.runs} passed  ({timing})"
+    )
+    if result.reasons:
+        line += f"  [{'; '.join(result.reasons)}]"
+    return line
+
+
+def run_flaky(path: str, runs: int = 5, timeout: float = DEFAULT_TIMEOUT) -> int:
+    """Check every task at the path for non-deterministic or order-dependent tests."""
+    if runs < 2:
+        print("error: --runs must be at least 2")
+        return 2
+
+    try:
+        folders = find_task_folders(path)
+    except TaskLoadError as error:
+        print(f"error: {error}")
+        return 2
+    if not folders:
+        print(f"error: no tasks found in {path}")
+        return 2
+
+    problems = 0
+    for folder in folders:
+        try:
+            task = load_task(folder)
+        except TaskLoadError as error:
+            print(f"INVALID  {folder.name}")
+            print(f"         {error}")
+            problems += 1
+            continue
+
+        result = check_flaky(task, runs=runs, timeout=timeout)
+        print(format_flaky_result(result))
+        if result.flaky or not result.all_passed:
+            problems += 1
+
+    print(f"\n{len(folders)} task(s), {problems} flaky or failing")
+    return 1 if problems else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taskforge",
@@ -361,6 +413,26 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="maximum seconds allowed per mutant run (default: 10)",
     )
+
+    flaky_parser = subparsers.add_parser(
+        "flaky",
+        help="run each task's tests repeatedly and in reverse order to detect flakiness",
+    )
+    flaky_parser.add_argument(
+        "path", help="a task folder, or a folder that contains task folders"
+    )
+    flaky_parser.add_argument(
+        "--runs",
+        type=int,
+        default=5,
+        help="number of repeated runs per task (default: 5)",
+    )
+    flaky_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT,
+        help="seconds allowed per test run (default: 10)",
+    )
     return parser
 
 
@@ -378,4 +450,6 @@ def main(argv: list[str] | None = None) -> int:
             min_score=args.min_score,
             timeout=args.timeout,
         )
+    if args.command == "flaky":
+        return run_flaky(args.path, runs=args.runs, timeout=args.timeout)
     return 2
