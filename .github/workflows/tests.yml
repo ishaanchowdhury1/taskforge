@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[dev,api,mcp]"
+      - run: pip install -e ".[dev,api,mcp,agents]"
       - run: pytest
       - run: taskforge verify tasks
       - run: taskforge strength tasks --min-score 0.8

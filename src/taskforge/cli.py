@@ -404,6 +404,52 @@ def run_lint(
     return 1 if flagged else 0
 
 
+def run_author(args: argparse.Namespace) -> int:
+    """Draft, verify, and review a new task using the LangGraph author workflow."""
+    model = args.model or os.environ.get("TASKFORGE_MODEL")
+    if not model:
+        print("error: no model given. Use --model or set TASKFORGE_MODEL")
+        return 2
+    base_url = args.base_url or os.environ.get("TASKFORGE_BASE_URL") or DEFAULT_BASE_URL
+    api_key = os.environ.get("TASKFORGE_API_KEY")
+    effort = args.reasoning_effort or os.environ.get("TASKFORGE_REASONING_EFFORT") or None
+    if args.max_rounds < 1:
+        print("error: --max-rounds must be at least 1")
+        return 2
+
+    from taskforge.agents import make_openai_client, run_author_workflow, save_task_folder
+
+    client = make_openai_client(
+        model=model,
+        base_url=base_url,
+        api_key=api_key,
+        reasoning_effort=effort,
+    )
+    try:
+        result = run_author_workflow(
+            args.description,
+            author_model=client,
+            reviewer_model=client,
+            max_rounds=args.max_rounds,
+            min_strength=args.min_score,
+            timeout=args.timeout,
+        )
+    except ImportError as error:
+        print(f"error: install optional [agents] extra to use author ({error})")
+        return 2
+    except ModelError as error:
+        print(f"error: the model API failed: {error}")
+        return 2
+
+    if not result.accepted or result.task is None:
+        print(f"REJECTED after {result.rounds} round(s): {result.feedback}")
+        return 1
+
+    saved = save_task_folder(result.task, args.out)
+    print(f"ACCEPTED {result.task.id} in {result.rounds} round(s) -> {saved}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taskforge",
@@ -551,6 +597,48 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_SIMILARITY_THRESHOLD,
         help="prompt token overlap threshold in (0, 1] (default: 0.8)",
     )
+
+    author_parser = subparsers.add_parser(
+        "author",
+        help="draft and review a new task with LangGraph author/reviewer agents",
+    )
+    author_parser.add_argument("description", help="short description of the task to create")
+    author_parser.add_argument(
+        "--out",
+        default="tasks_new",
+        help="output parent folder for the drafted task (default: tasks_new)",
+    )
+    author_parser.add_argument(
+        "--model",
+        help="model name (or set TASKFORGE_MODEL)",
+    )
+    author_parser.add_argument(
+        "--base-url",
+        help="API address that speaks the OpenAI chat format (or set TASKFORGE_BASE_URL)",
+    )
+    author_parser.add_argument(
+        "--reasoning-effort",
+        choices=["low", "medium", "high"],
+        help="how long a reasoning model thinks (or set TASKFORGE_REASONING_EFFORT)",
+    )
+    author_parser.add_argument(
+        "--max-rounds",
+        type=int,
+        default=3,
+        help="maximum author/reviewer rounds (default: 3)",
+    )
+    author_parser.add_argument(
+        "--min-score",
+        type=float,
+        default=0.8,
+        help="minimum mutation strength score required (default: 0.8)",
+    )
+    author_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT,
+        help="seconds allowed per test run (default: 10)",
+    )
     return parser
 
 
@@ -574,4 +662,6 @@ def main(argv: list[str] | None = None) -> int:
         return run_hacks(args.path, timeout=args.timeout)
     if args.command == "lint":
         return run_lint(args.path, similarity=args.similarity)
+    if args.command == "author":
+        return run_author(args)
     return 2

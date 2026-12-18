@@ -126,6 +126,10 @@ class OpenAICompatibleSolver:
         self.max_wait = max_wait
         self._sleep = sleep
 
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        """Send chat messages and return the raw text response."""
+        return self._chat(messages)
+
     def __call__(self, task: Task) -> str:
         messages = build_messages(task)
         reply = ""
