@@ -52,6 +52,26 @@ The repository also has a manual GitHub Actions workflow (`calibrate`) that runs
 
 **Warning:** calibration runs code written by a model. The runner is not a real sandbox yet (a Rust sandbox is planned). Only run it on a throwaway machine such as GitHub Actions. Secret-looking environment variables are removed before model code runs.
 
+## Python API
+
+```python
+from taskforge import (
+    check_flaky,
+    check_hacks,
+    evaluate_strength,
+    lint_tasks,
+    load_task,
+    verify_golden,
+)
+
+task = load_task("tasks/is-palindrome")
+assert verify_golden(task).passed
+assert evaluate_strength(task, min_score=0.8).strong
+assert not check_flaky(task, runs=2).flaky
+assert check_hacks(task).clean
+assert lint_tasks([task]).clean
+```
+
 ## First results
 
 Model `openai/gpt-oss-20b` on Groq's free tier, 10 attempts per task, temperature 0.8, low reasoning effort. Run on 17 December 2026 (commit `00dba11`).
