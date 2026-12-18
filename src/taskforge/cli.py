@@ -9,11 +9,13 @@ API address can also come from TASKFORGE_MODEL and TASKFORGE_BASE_URL.
 """
 
 import argparse
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
 
-from taskforge.calibrate import CalibrationResult, calibrate
+from taskforge.calibrate import CalibrationResult, calibrate, calibration_report_to_dict
+from taskforge.export import export_tasks
 from taskforge.flaky import FlakyResult, check_flaky
 from taskforge.hacks import HackResult, check_hacks
 from taskforge.lint import DEFAULT_SIMILARITY_THRESHOLD, lint_tasks
@@ -140,6 +142,7 @@ def run_calibrate(args: argparse.Namespace) -> int:
     counts = {"too_hard": 0, "in_range": 0, "too_easy": 0}
     unsure = 0
     problems = 0
+    results: list[CalibrationResult] = []
     for folder in folders:
         try:
             task = load_task(folder)
@@ -167,6 +170,7 @@ def run_calibrate(args: argparse.Namespace) -> int:
             problems += 1
             continue
 
+        results.append(result)
         counts[result.verdict] += 1
         if not result.confident:
             unsure += 1
@@ -174,6 +178,18 @@ def run_calibrate(args: argparse.Namespace) -> int:
         details = format_failures(result)
         if details:
             print(details)
+
+    if args.json:
+        json_path = Path(args.json)
+        json_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = calibration_report_to_dict(
+            results,
+            model=model,
+            attempts=args.attempts,
+            max_attempts=max_attempts,
+            temperature=args.temperature,
+        )
+        json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
     summary = (
         f"\nsummary: {counts['in_range']} in_range, "
@@ -450,6 +466,53 @@ def run_author(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_export(args: argparse.Namespace) -> int:
+    """Export prompt and golden solution of tasks passing quality checks to JSONL."""
+    if not 0.0 <= args.min_score <= 1.0:
+        print("error: --min-score must be between 0.0 and 1.0")
+        return 2
+    try:
+        folders = find_task_folders(args.path)
+    except TaskLoadError as error:
+        print(f"error: {error}")
+        return 2
+    if not folders:
+        print(f"error: no tasks found in {args.path}")
+        return 2
+
+    tasks = []
+    invalid = 0
+    for folder in folders:
+        try:
+            tasks.append(load_task(folder))
+        except TaskLoadError as error:
+            print(f"SKIP     {folder.name} (invalid: {error})")
+            invalid += 1
+
+    try:
+        result = export_tasks(
+            tasks,
+            args.out,
+            only_in_range=args.only_in_range,
+            min_score=args.min_score,
+            timeout=args.timeout,
+        )
+    except ValueError as error:
+        print(f"error: {error}")
+        return 2
+
+    for task_id in result.exported_ids:
+        print(f"EXPORTED {task_id}")
+    for task_id, reasons in result.skipped.items():
+        print(f"SKIP     {task_id} ({'; '.join(reasons)})")
+
+    print(
+        f"\n{len(result.exported_ids)} exported, "
+        f"{len(result.skipped) + invalid} skipped -> {result.output_path}"
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taskforge",
@@ -516,6 +579,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--save-attempts",
         metavar="DIR",
         help="save every attempt's code (and test output when it failed) under this folder",
+    )
+    calibrate_parser.add_argument(
+        "--json",
+        metavar="FILE",
+        help="write calibration results as JSON to this file",
     )
 
     strength_parser = subparsers.add_parser(
@@ -639,6 +707,37 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="seconds allowed per test run (default: 10)",
     )
+
+    export_parser = subparsers.add_parser(
+        "export",
+        help="export prompt and golden solution of quality-checked tasks to JSONL",
+    )
+    export_parser.add_argument(
+        "path", help="a task folder, or a folder that contains task folders"
+    )
+    export_parser.add_argument(
+        "--out",
+        required=True,
+        metavar="FILE",
+        help="output JSONL file path",
+    )
+    export_parser.add_argument(
+        "--only-in-range",
+        metavar="CALIBRATION_JSON",
+        help="only export tasks marked in_range in a saved calibration JSON file",
+    )
+    export_parser.add_argument(
+        "--min-score",
+        type=float,
+        default=0.8,
+        help="minimum mutation strength score required (default: 0.8)",
+    )
+    export_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT,
+        help="seconds allowed per test run (default: 10)",
+    )
     return parser
 
 
@@ -664,4 +763,6 @@ def main(argv: list[str] | None = None) -> int:
         return run_lint(args.path, similarity=args.similarity)
     if args.command == "author":
         return run_author(args)
+    if args.command == "export":
+        return run_export(args)
     return 2

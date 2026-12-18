@@ -61,6 +61,7 @@ def _clean_environment() -> dict[str, str]:
             continue
         env[name] = value
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     return env
 
 

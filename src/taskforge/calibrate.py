@@ -9,8 +9,9 @@ the verdict can be trusted, and which tests failed most often.
 import math
 import re
 from collections import Counter
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass, field
+from typing import Any
 
 from taskforge.runner import DEFAULT_TIMEOUT, RunResult, run_task, verify_golden
 from taskforge.schema import Task
@@ -40,6 +41,31 @@ class CalibrationResult:
     verdict: str  # "too_hard", "in_range" or "too_easy"
     failed_tests: dict[str, int] = field(default_factory=dict)  # test name -> attempts it failed in
     confident: bool = True  # False when the 95% interval is too wide to trust the verdict
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable dictionary representation."""
+        return asdict(self)
+
+
+def calibration_report_to_dict(
+    results: Sequence[CalibrationResult],
+    *,
+    model: str | None = None,
+    attempts: int | None = None,
+    max_attempts: int | None = None,
+    temperature: float | None = None,
+    low: float = DEFAULT_LOW,
+    high: float = DEFAULT_HIGH,
+) -> dict[str, Any]:
+    """Build a JSON-serializable calibration report dictionary."""
+    return {
+        "model": model,
+        "attempts": attempts,
+        "max_attempts": max_attempts,
+        "temperature": temperature,
+        "target_band": [low, high],
+        "results": [result.to_dict() for result in results],
+    }
 
 
 def wilson_interval(passes: int, attempts: int, z: float = 1.96) -> tuple[float, float]:
