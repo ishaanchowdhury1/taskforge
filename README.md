@@ -72,6 +72,23 @@ assert check_hacks(task).clean
 assert lint_tasks([task]).clean
 ```
 
+## MCP server
+
+TaskForge ships an optional MCP server (`pip install -e ".[mcp]"`) exposing `verify_task`, `strength_score`, and `lint_tasks` over stdio so an AI assistant can check tasks it writes.
+
+Add it to an MCP client configuration (such as Claude Desktop or Cursor):
+
+```json
+{
+  "mcpServers": {
+    "taskforge": {
+      "command": "python",
+      "args": ["-m", "taskforge.mcp_server"]
+    }
+  }
+}
+```
+
 ## First results
 
 Model `openai/gpt-oss-20b` on Groq's free tier, 10 attempts per task, temperature 0.8, low reasoning effort. Run on 17 December 2026 (commit `00dba11`).

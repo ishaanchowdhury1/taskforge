@@ -14,6 +14,7 @@ dependencies = ["pydantic>=2.5", "pytest>=8.0"]
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 api = ["fastapi>=0.110", "uvicorn>=0.27", "httpx>=0.26"]
+mcp = ["mcp>=1.0"]
 
 [project.scripts]
 taskforge = "taskforge.cli:main"
