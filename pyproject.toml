@@ -16,6 +16,13 @@ dev = ["pytest>=8.0"]
 api = ["fastapi>=0.110", "uvicorn>=0.27", "httpx>=0.26"]
 mcp = ["mcp>=1.0"]
 agents = ["langgraph>=0.2"]
+train = [
+    "datasets>=2.20",
+    "peft>=0.13",
+    "torch>=2.2",
+    "transformers>=4.46",
+    "trl>=0.12",
+]
 
 [project.scripts]
 taskforge = "taskforge.cli:main"
