@@ -153,25 +153,33 @@ Add it to an MCP client configuration (such as Claude Desktop or Cursor):
 
 ## First results
 
-Model `openai/gpt-oss-20b` on Groq's free tier, 10 attempts per task, temperature 0.8, low reasoning effort. Run on 17 December 2026 (commit `00dba11`).
+Model `openai/gpt-oss-20b` on Groq's free tier, 10 attempts per task, temperature 0.8, low reasoning effort. Run #9 on 20 December 2026 (commit `c7ac646`).
 
 | Task | Intended level | Solved | 95% interval | Verdict |
 |---|---|---|---|---|
 | `is-palindrome` | easy | 10/10 | 72%-100% | too_easy |
 | `merge-intervals` | medium | 10/10 | 72%-100% | too_easy |
-| `ttl-lru-cache` | hard | 7/10 | 40%-89% | too_easy |
-| `cron-next-run` | hard | 1/10 (3 timeouts) | 2%-40% | in_range |
+| `ttl-lru-cache` | hard | 10/10 | 72%-100% | too_easy |
+| `task-scheduler` | medium | 7/10 | 40%-89% | too_easy |
+| `semver-sort` | medium | 0/10 | 0%-28% | too_hard (not sure yet) |
+| `json-patch` | hard | 2/10 | 6%-51% | in_range (not sure yet) |
+| `spreadsheet-eval` | hard | 0/10 | 0%-28% | too_hard (not sure yet) |
+| `cron-next-run` | hard | 0/10 (4 timeouts) | 0%-28% | too_hard (not sure yet) |
 
 What this shows, and what it does not:
 
-- The tool separates tasks by difficulty: from always solved to about one in ten.
-- Ten attempts is few. The intervals are wide, and the `in_range` label for `cron-next-run` only means the point estimate is 10%. Its interval reaches from 2% to 40%, so read it as "probably hard", not as proven.
-- These numbers are for one model with one setting. A different model or reasoning effort gives different results.
-- The tests that `cron-next-run` fails most often check rules that the prompt states clearly (Sunday is 0, `*/10` starts at 1 for day-of-month, `*/2` counts as restricted). The failures look like model mistakes, not an unfair task.
+- The tool separates tasks by difficulty, from always solved to never solved.
+- 4 of 8 tasks are `too_easy` for this model, 3 are `too_hard`, and 1 is `in_range`. Ten attempts is few; four rows are marked `not sure yet`, so read them as rough.
+- Between run #7 (17 Dec) and run #9: `ttl-lru-cache` went `7/10` -> `10/10` and `cron-next-run` went `1/10` -> `0/10` with the same model and settings. That is the noise of 10 attempts, and it is why the tool reports intervals.
+- `semver-sort` was measured BEFORE PR #36 clarified its whitespace, empty-spec, and operator rules in `prompt.md`, so its row above needs a re-run.
 
 ### A bug that calibration helped find
 
 An earlier run reported `cron-next-run` at 0/10. The saved attempts showed why: every `solution.py` was empty. The model is a reasoning model, and on a hard task it used its whole budget thinking and sent back no answer. TaskForge then ran an empty file and counted it as a failure. The solver now limits the answer length, can ask the model to think less, and asks again when a reply is empty. Without saving and reading the attempts, that 0% would have looked like a very hard task.
+
+### A fairness bug that calibration helped find
+
+In run #9, `semver-sort` failed `test_invalid_specs_raise[1.0.0\t2.0.0]` in 10 of 10 attempts because `prompt.md` said clauses are separated by ASCII spaces without explicitly banning tabs or non-space whitespace elsewhere, so solutions used `str.split()`. The prompt was clarified in PR #36 to require the space character only and forbid other whitespace. For all other failing tests across `spreadsheet-eval`, `json-patch`, and `cron-next-run`, reading the saved attempts showed model bugs or slow minute-by-minute searches on rules already stated in each prompt (see [docs/calibration-diagnosis.md](docs/calibration-diagnosis.md)).
 
 ## Limitations
 
