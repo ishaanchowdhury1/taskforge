@@ -2,7 +2,7 @@
 
 Create, verify and calibrate tasks for LLM agents. Then train a model on the good ones and measure whether it actually improved.
 
-**Status:** v0.1 is done (task format, runner, calibration, command line tool). The API and task format may still change.
+**Status:** v0.2 is done (quality checks, 8 tasks, Python API, FastAPI service, MCP server, LangGraph author/reviewer, export, training scripts, static dashboard). The API and task format may still change.
 
 ## The problem
 
@@ -13,6 +13,20 @@ Training and evaluating LLM agents needs good tasks. A good task is:
 - **Useful:** the target model solves it only some of the time (about 10-30%). A task the model always solves teaches nothing. A task it never solves gives no signal.
 
 Checking all of this by hand does not scale. TaskForge automates it.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Tasks["tasks/ folder<br/>(task.json, prompt.md, solution.py, test_solution.py)"] --> Checks["Quality Checks<br/>verify · strength · flaky · hacks · lint"]
+  Author["taskforge author<br/>(LangGraph Author/Reviewer)"] --> Checks
+  Checks --> Calibrate["taskforge calibrate<br/>(95% Wilson CI, --json)"]
+  Calibrate --> Dashboard["docs/ Static Dashboard<br/>(GitHub Pages)"]
+  Checks --> Export["taskforge export<br/>(--only-in-range -> JSONL)"]
+  Calibrate --> Export
+  Export --> Train["training/<br/>(LoRA SFT · GRPO · Before/After Eval)"]
+  Checks --> Services["Optional Services<br/>FastAPI (api) · MCP Server (mcp)"]
+```
 
 ## What a task looks like
 
@@ -30,27 +44,75 @@ The golden solution must pass its own tests. `taskforge verify` checks that, and
 
 ## Usage
 
-```
-pip install -e .
+Install the core package (or add optional extras `api`, `mcp`, `agents`, `train`):
 
+```bash
+pip install -e .
+```
+
+### Quality checks
+
+```bash
 # check that every golden solution passes its tests
 taskforge verify tasks
 
-# measure how often a model solves each task
+# mutation testing on golden solutions (kills >= 80% by default)
+taskforge strength tasks --max-mutants 40 --seed 0 --min-score 0.8
+
+# detect non-determinism and test-order dependence
+taskforge flaky tasks --runs 5
+
+# test against trivial reward-hacking solutions (empty, None, True, [], '', SystemExit, os._exit)
+taskforge hacks tasks
+
+# check for near-duplicate prompts, answer leakage, and single-input tests
+taskforge lint tasks
+```
+
+### Calibration and authoring
+
+```bash
+# measure how often a model solves each task (writes optional JSON report for dashboard/export)
 export TASKFORGE_API_KEY=...        # any OpenAI-compatible API
 taskforge calibrate tasks \
   --model openai/gpt-oss-20b \
   --base-url https://api.groq.com/openai/v1 \
   --reasoning-effort low \
   --attempts 10 \
-  --save-attempts attempts
+  --max-attempts 20 \
+  --save-attempts attempts \
+  --json calibration.json
+
+# draft and review a new task with LangGraph author/reviewer agents (pip install -e ".[agents]")
+taskforge author "Parse and evaluate cron expressions" --out tasks_new/ --model openai/gpt-oss-20b
 ```
 
-For each task, `calibrate` runs the model several times and reports the solve rate with a 95% Wilson confidence interval, a verdict (`too_hard` below 10%, `in_range` 10-30%, `too_easy` above 30%), and the tests that failed most often. `--save-attempts` keeps every attempt's code and test output so a reviewer can check why a task fails.
+For each task, `calibrate` runs the model several times and reports the solve rate with a 95% Wilson confidence interval, a verdict (`too_hard` below 10%, `in_range` 10-30%, `too_easy` above 30%), whether the interval is confident (`not sure yet` if it crosses a band boundary), and the tests that failed most often. `--save-attempts` keeps every attempt's code and test output so a reviewer can check why a task fails.
 
 The repository also has a manual GitHub Actions workflow (`calibrate`) that runs this with a repository secret and shows the report in the run summary.
 
-**Warning:** calibration runs code written by a model. The runner is not a real sandbox yet (a Rust sandbox is planned). Only run it on a throwaway machine such as GitHub Actions. Secret-looking environment variables are removed before model code runs.
+### Exporting training data and fine-tuning
+
+```bash
+# export prompt and golden solution JSONL for tasks that pass all quality checks
+taskforge export tasks --out data.jsonl
+
+# or export only tasks marked in_range in a saved calibration JSON
+taskforge export tasks --out data.jsonl --only-in-range calibration.json
+```
+
+See [training/README.md](training/README.md) for the LoRA SFT, GRPO (`run_task` reward), and before/after evaluation scripts (`pip install -e ".[train]"`). No training run has been measured yet.
+
+### FastAPI service
+
+```bash
+pip install -e ".[api]"
+uvicorn taskforge.api:app --host 127.0.0.1 --port 8000
+```
+
+Exposes `GET /health`, `POST /verify`, and `POST /strength`, rejecting request bodies larger than 200 KB and making no model calls. See `Dockerfile` and [SECURITY.md](SECURITY.md) — any public deployment must run inside an isolated container with `--network=none`, `--read-only`, and no secrets.
+
+**Warning:** calibration, `author`, and `grpo_train` execute code written by a model. The runner is not a real sandbox yet (see [SECURITY.md](SECURITY.md)). Only run them on a throwaway machine or isolated container. Secret-looking environment variables are removed before model code runs.
 
 ## Python API
 
@@ -111,23 +173,22 @@ What this shows, and what it does not:
 
 An earlier run reported `cron-next-run` at 0/10. The saved attempts showed why: every `solution.py` was empty. The model is a reasoning model, and on a hard task it used its whole budget thinking and sent back no answer. TaskForge then ran an empty file and counted it as a failure. The solver now limits the answer length, can ask the model to think less, and asks again when a reply is empty. Without saving and reading the attempts, that 0% would have looked like a very hard task.
 
-## Planned pipeline
+## Limitations
 
-1. Validate the task format
-2. Run the golden solution against the tests (the tests must pass)
-3. Check for flaky tests, weak tests, duplicates and answer leakage
-4. Run a target model many times and measure its solve rate
-5. Keep tasks in the target difficulty range
-6. Fine-tune a model on the kept tasks (LoRA, then RL with test results as the reward)
-7. Report before and after results with statistics
+- **Not a sandbox:** `taskforge.runner.run_task` runs code in a local subprocess without OS/kernel isolation; a deliberately malicious solution could still inspect host files or forge pass markers (see [SECURITY.md](SECURITY.md)).
+- **Heuristic quality checks:** `strength` can surface harmless equivalent mutants, and `lint` heuristics can miss semantic issues or flag valid edge-case patterns.
+- **No measured training run yet:** the `training/` scripts and notebook are smoke-tested on CPU with fake solvers; no GPU fine-tuning improvement has been measured yet.
+- **Model-dependent calibration:** solve rates and intervals depend on the specific model, prompt, temperature, and reasoning-effort budget.
 
 ## Roadmap
 
 - [x] v0.1: task format, Python runner, solve-rate calibration, command line tool
-- [ ] v0.2: quality checks (test strength, flaky tests, reward hacking), verdicts that account for the confidence interval, sandboxed runner in Rust
-- [ ] v0.3: LangGraph author and reviewer agents, FastAPI service, MCP server
-- [ ] v0.4: LoRA and GRPO training with a before/after report
-- [ ] v1.0: dashboard, live demo, Hugging Face release
+- [x] v0.2: quality checks (`strength`, `flaky`, `hacks`, `lint`), confidence-aware verdicts, 8 benchmark tasks
+- [ ] v0.2+: sandboxed runner in Rust
+- [x] v0.3: LangGraph author and reviewer agents, FastAPI service, MCP server
+- [x] v0.4 (pipeline): JSONL export, LoRA SFT, GRPO training, and Wilson-interval eval scripts (GPU results not yet measured)
+- [x] v1.0 (dashboard & packaging): static dashboard in `docs/`, GitHub Pages workflow, dataset card template
+- [ ] v1.0: live demo, Hugging Face dataset upload, measured before/after training results
 
 ## License
 
