@@ -14,8 +14,10 @@ Precedence:
   - If all compared identifiers are equal, the version with more pre-release identifiers has higher precedence (for example `1.0.0-alpha.1` > `1.0.0-alpha`).
 
 Range specification (`spec`):
-- `spec` is one or more clauses separated by ASCII spaces. All clauses must be satisfied.
-- Each clause has an optional operator immediately followed by a valid version (no space between operator and version): `=`, `!=`, `<`, `<=`, `>`, `>=`, `^`, or `~`. A bare version without an operator means `=`.
+- `spec` is one or more clauses separated by ASCII spaces (the space character only). All clauses must be satisfied.
+- No other whitespace character (a tab or a newline, for example) is allowed anywhere in `spec` or in `version`; it makes the string invalid.
+- A `spec` with no clauses (an empty string, or one made only of spaces) is invalid.
+- Each clause has an optional operator immediately followed by a valid version (no space between operator and version): `=`, `!=`, `<`, `<=`, `>`, `>=`, `^`, or `~`. A bare version without an operator means `=`. Any other operator text (for example `==`) is invalid.
 - `^M.m.p...` means `>=` that version and:
   - `< (M+1).0.0` when `M > 0`,
   - `< 0.(m+1).0` when `M == 0` and `m > 0`,
