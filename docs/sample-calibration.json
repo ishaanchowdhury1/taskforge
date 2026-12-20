@@ -1,0 +1,85 @@
+{
+  "sample_data": true,
+  "note": "Sample synthetic data for dashboard demonstration only — NOT real calibration results.",
+  "model": "sample-demo-model (synthetic)",
+  "attempts": 10,
+  "max_attempts": 20,
+  "temperature": 0.8,
+  "target_band": [0.1, 0.3],
+  "results": [
+    {
+      "task_id": "sample-easy-task",
+      "attempts": 10,
+      "passes": 9,
+      "timeouts": 0,
+      "solve_rate": 0.9,
+      "ci_low": 0.5958,
+      "ci_high": 0.9821,
+      "verdict": "too_easy",
+      "confident": true,
+      "failed_tests": {
+        "test_edge_case": 1
+      }
+    },
+    {
+      "task_id": "sample-target-band-confident",
+      "attempts": 60,
+      "passes": 12,
+      "timeouts": 1,
+      "solve_rate": 0.2,
+      "ci_low": 0.1183,
+      "ci_high": 0.3178,
+      "verdict": "in_range",
+      "confident": false,
+      "failed_tests": {
+        "test_boundary_step": 31,
+        "test_invalid_input": 17
+      }
+    },
+    {
+      "task_id": "sample-target-band-tight",
+      "attempts": 100,
+      "passes": 20,
+      "timeouts": 0,
+      "solve_rate": 0.2,
+      "ci_low": 0.1334,
+      "ci_high": 0.2888,
+      "verdict": "in_range",
+      "confident": true,
+      "failed_tests": {
+        "test_cycle_detection": 48,
+        "test_tie_break": 32
+      }
+    },
+    {
+      "task_id": "sample-unsure-hard",
+      "attempts": 10,
+      "passes": 1,
+      "timeouts": 2,
+      "solve_rate": 0.1,
+      "ci_low": 0.0179,
+      "ci_high": 0.4042,
+      "verdict": "in_range",
+      "confident": false,
+      "failed_tests": {
+        "test_nested_eval": 6,
+        "test_range_reverse": 3
+      }
+    },
+    {
+      "task_id": "sample-too-hard-task",
+      "attempts": 40,
+      "passes": 0,
+      "timeouts": 4,
+      "solve_rate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0876,
+      "verdict": "too_hard",
+      "confident": true,
+      "failed_tests": {
+        "test_pointer_escaping": 24,
+        "test_strict_bool_equality": 16
+      }
+    }
+  ]
+}
