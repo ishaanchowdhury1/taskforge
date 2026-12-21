@@ -14,7 +14,7 @@ Create, verify and calibrate tasks for LLM agents. Then train a model on the goo
 pip install -e .
 taskforge verify tasks/is-palindrome
 
-# run all quality checks across all 8 bundled tasks
+# run all quality checks across all bundled tasks
 taskforge verify tasks
 taskforge strength tasks --min-score 0.8
 taskforge flaky tasks --runs 3
@@ -60,6 +60,11 @@ tasks/cron-next-run/
 ```
 
 The golden solution must pass its own tests. `taskforge verify` checks that, and CI runs it on every pull request.
+
+Bundled tasks (`tasks/`):
+- Easy: `is-palindrome`
+- Medium: `merge-intervals`, `task-scheduler`, `semver-sort`, `csv-parser`
+- Hard: `ttl-lru-cache`, `json-patch`, `spreadsheet-eval`, `cron-next-run`
 
 ## Usage
 
@@ -188,6 +193,7 @@ Model `openai/gpt-oss-20b` on Groq's free tier, 10 attempts per task, temperatur
 | `json-patch` | hard | 2/10 | 6%-51% | in_range (not sure yet) |
 | `spreadsheet-eval` | hard | 0/10 | 0%-28% | too_hard (not sure yet) |
 | `cron-next-run` | hard | 0/10 (4 timeouts) | 0%-28% | too_hard (not sure yet) |
+| `csv-parser` | medium | not measured yet | not measured yet | not measured yet |
 
 What this shows, and what it does not:
 
