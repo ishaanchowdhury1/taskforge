@@ -30,7 +30,7 @@ from taskforge.schema import Task
 
 DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 RETRY_STATUS_CODES = {429, 500, 502, 503, 504}
-USER_AGENT = "taskforge/0.2.1"
+USER_AGENT = "taskforge/0.2.2"
 
 SYSTEM_PROMPT = (
     "You are an expert Python programmer. Reply with the complete contents of "

@@ -2,12 +2,19 @@
 
 All notable changes to TaskForge are documented in this file.
 
-## [Unreleased]
+## [0.2.2] - 2026-12-21
 
 ### Added
 - **Tasks:**
   - Added `csv-parser` [medium] (RFC 4180 CSV parser with strict quoting validation).
   - Added `text-justify` [medium] (greedy full-justified word wrapping).
+- **Training Docs:** Added `training/RUN_ON_COLAB.md` with step-by-step T4 GPU Colab instructions.
+
+### Fixed
+- **Training & Notebook:**
+  - Fixed `training/colab_pipeline.ipynb` to install directly from GitHub (`git+https://github.com/ishaanchowdhury1/taskforge.git`), split held-out tasks cleanly into `outputs/tasks_heldout`, and pass `nbformat` v4.5 validation cleanly.
+  - Updated `training/grpo_train.py` to merge SFT LoRA adapters before attaching GRPO LoRA weights, and updated `training/eval_before_after.py` generation flags and empty-directory handling.
+- **GitHub Pages & Metadata:** Enabled GitHub Pages dashboard (`https://ishaanchowdhury1.github.io/taskforge/`) and set repository website, description, and topics.
 
 ## [0.2.1] - 2026-12-21
 

@@ -6,7 +6,7 @@
 
 Create, verify and calibrate tasks for LLM agents. Then train a model on the good ones and measure whether it actually improved.
 
-**Status:** v0.2.1 is released (quality checks, optional Docker container isolation, 8 tasks, Python API, FastAPI service, MCP server, LangGraph author/reviewer, export, training scripts, static dashboard). The API and task format may still change.
+**Status:** v0.2.2 is released (quality checks, optional Docker container isolation, 10 tasks, Python API, FastAPI service, MCP server, LangGraph author/reviewer, export, training scripts, live static dashboard). The API and task format may still change.
 
 ## Quick start
 
@@ -40,7 +40,7 @@ flowchart LR
   Runner --> Checks["Quality Checks<br/>verify · strength · flaky · hacks · lint"]
   Author["taskforge author<br/>(LangGraph Author/Reviewer)"] --> Checks
   Checks --> Calibrate["taskforge calibrate<br/>(95% Wilson CI, --json)"]
-  Calibrate --> Dashboard["docs/ Static Dashboard<br/>(enable GitHub Pages to publish)"]
+  Calibrate --> Dashboard["docs/ Static Dashboard<br/>(GitHub Pages)"]
   Checks --> Export["taskforge export<br/>(--only-in-range -> JSONL)"]
   Calibrate --> Export
   Export --> Train["training/<br/>(LoRA SFT · GRPO · Eval — GPU run unmeasured)"]
@@ -223,11 +223,12 @@ In run #9, `semver-sort` failed `test_invalid_specs_raise[1.0.0\t2.0.0]` in 10 o
 - [x] v0.1: task format, Python runner, solve-rate calibration, command line tool
 - [x] v0.2: quality checks (`strength`, `flaky`, `hacks`, `lint`), confidence-aware verdicts, 8 benchmark tasks
 - [x] v0.2.1: optional Docker container isolation (`--isolation container`), calibration failure diagnosis, run #9 dashboard data
+- [x] v0.2.2: `csv-parser` and `text-justify` medium tasks, Colab notebook fixes and `RUN_ON_COLAB.md`, live GitHub Pages dashboard
 - [ ] v0.2+: sandboxed runner in Rust (planned)
 - [x] v0.3: LangGraph author and reviewer agents, FastAPI service, MCP server
 - [x] v0.4 (pipeline): JSONL export, LoRA SFT, GRPO training, and Wilson-interval eval scripts (GPU results not yet measured)
-- [x] v1.0 (dashboard & packaging): static dashboard in `docs/`, GitHub Pages workflow (enable GitHub Pages to publish), dataset card template
-- [ ] v1.0: live GitHub Pages dashboard, Hugging Face dataset upload, measured before/after GPU training results
+- [x] v1.0 (dashboard & packaging): static dashboard in `docs/`, live GitHub Pages deployment, dataset card template
+- [ ] v1.0: Hugging Face dataset upload, measured before/after GPU training results
 
 ## License
 
