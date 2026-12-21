@@ -74,14 +74,15 @@ def make_hf_solver(
             add_generation_prompt=True,
         )
         inputs = tokenizer(prompt_text, return_tensors="pt").to(model.device)
+        gen_kwargs: dict[str, Any] = {
+            "max_new_tokens": max_new_tokens,
+            "do_sample": temperature > 0.0,
+            "pad_token_id": tokenizer.eos_token_id,
+        }
+        if temperature > 0.0:
+            gen_kwargs["temperature"] = temperature
         with torch.no_grad():
-            outputs = model.generate(
-                **inputs,
-                max_new_tokens=max_new_tokens,
-                do_sample=temperature > 0.0,
-                temperature=max(temperature, 1e-5),
-                pad_token_id=tokenizer.eos_token_id,
-            )
+            outputs = model.generate(**inputs, **gen_kwargs)
         generated = outputs[0][inputs["input_ids"].shape[1] :]
         reply = tokenizer.decode(generated, skip_special_tokens=True)
         return extract_code(reply)
@@ -112,7 +113,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", help="optional path to write JSON comparison report")
     args = parser.parse_args(argv)
 
-    tasks = [load_task(folder) for folder in find_task_folders(args.tasks)]
+    folders = find_task_folders(args.tasks)
+    if not folders:
+        print(f"error: no tasks found in {args.tasks}")
+        return 2
+    tasks = [load_task(folder) for folder in folders]
     before_solver = make_hf_solver(args.before_model)
     after_solver = make_hf_solver(args.after_model)
     comparisons = compare_solvers(

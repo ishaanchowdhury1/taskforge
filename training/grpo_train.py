@@ -67,7 +67,7 @@ def train_grpo(
     """Run GRPO with ``trl.GRPOTrainer`` using TaskForge test execution as reward."""
     import torch
     from datasets import Dataset
-    from peft import LoraConfig
+    from peft import AutoPeftModelForCausalLM, LoraConfig
     from transformers import AutoTokenizer
     from trl import GRPOConfig, GRPOTrainer
 
@@ -83,6 +83,14 @@ def train_grpo(
 
     def reward_func(completions: list[Any], task_id: list[str], **kwargs: Any) -> list[float]:
         return compute_task_rewards(completions, task_id, tasks_by_id, timeout=timeout)
+
+    model_input: Any = model_name
+    if (Path(model_name) / "adapter_config.json").is_file():
+        peft_model = AutoPeftModelForCausalLM.from_pretrained(
+            model_name,
+            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+        )
+        model_input = peft_model.merge_and_unload()
 
     peft_config = LoraConfig(
         r=8,
@@ -108,7 +116,7 @@ def train_grpo(
     )
 
     trainer = GRPOTrainer(
-        model=model_name,
+        model=model_input,
         reward_funcs=reward_func,
         args=args,
         train_dataset=dataset,
