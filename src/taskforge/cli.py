@@ -15,6 +15,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from taskforge.calibrate import CalibrationResult, calibrate, calibration_report_to_dict
+from taskforge.container import (
+    ContainerError,
+    DEFAULT_ISOLATION,
+    ISOLATION_MODES,
+    ensure_docker_available,
+)
 from taskforge.export import export_tasks
 from taskforge.flaky import FlakyResult, check_flaky
 from taskforge.hacks import HackResult, check_hacks
@@ -25,8 +31,19 @@ from taskforge.mutation import StrengthResult, evaluate_strength
 from taskforge.runner import DEFAULT_TIMEOUT, RunResult, verify_golden
 
 
-def run_verify(path: str, timeout: float) -> int:
+def run_verify(
+    path: str,
+    timeout: float,
+    isolation: str = DEFAULT_ISOLATION,
+) -> int:
     """Check every task at the path. Returns the exit code."""
+    if isolation == "container":
+        try:
+            ensure_docker_available()
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
+
     try:
         folders = find_task_folders(path)
     except TaskLoadError as error:
@@ -46,7 +63,11 @@ def run_verify(path: str, timeout: float) -> int:
             failed += 1
             continue
 
-        result = verify_golden(task, timeout=timeout)
+        try:
+            result = verify_golden(task, timeout=timeout, isolation=isolation)
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
         if result.passed:
             print(f"PASS     {task.id}  ({result.duration:.2f}s)")
         else:
@@ -122,6 +143,14 @@ def run_calibrate(args: argparse.Namespace) -> int:
         print(f"error: no tasks found in {args.path}")
         return 2
 
+    isolation = getattr(args, "isolation", DEFAULT_ISOLATION)
+    if isolation == "container":
+        try:
+            ensure_docker_available()
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
+
     max_attempts = args.max_attempts or args.attempts
     if max_attempts < args.attempts:
         print("error: --max-attempts must be at least --attempts")
@@ -161,7 +190,11 @@ def run_calibrate(args: argparse.Namespace) -> int:
                 timeout=args.timeout,
                 on_attempt=saver,
                 max_attempts=max_attempts,
+                isolation=isolation,
             )
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
         except ModelError as error:
             print(f"error: the model API failed on {task.id}: {error}")
             return 2
@@ -216,6 +249,7 @@ def run_strength(
     seed: int = 0,
     min_score: float = 0.8,
     timeout: float = DEFAULT_TIMEOUT,
+    isolation: str = DEFAULT_ISOLATION,
 ) -> int:
     """Measure test strength for every task at the path using mutation testing.
 
@@ -228,6 +262,12 @@ def run_strength(
     if not 0.0 <= min_score <= 1.0:
         print("error: --min-score must be between 0.0 and 1.0")
         return 2
+    if isolation == "container":
+        try:
+            ensure_docker_available()
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
 
     try:
         folders = find_task_folders(path)
@@ -256,7 +296,11 @@ def run_strength(
                 seed=seed,
                 min_score=min_score,
                 timeout=timeout,
+                isolation=isolation,
             )
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
         except ValueError as error:
             print(f"ERROR    {task.id}: {error}")
             weak_or_failed += 1
@@ -298,11 +342,22 @@ def format_flaky_result(result: FlakyResult) -> str:
     return line
 
 
-def run_flaky(path: str, runs: int = 5, timeout: float = DEFAULT_TIMEOUT) -> int:
+def run_flaky(
+    path: str,
+    runs: int = 5,
+    timeout: float = DEFAULT_TIMEOUT,
+    isolation: str = DEFAULT_ISOLATION,
+) -> int:
     """Check every task at the path for non-deterministic or order-dependent tests."""
     if runs < 2:
         print("error: --runs must be at least 2")
         return 2
+    if isolation == "container":
+        try:
+            ensure_docker_available()
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
 
     try:
         folders = find_task_folders(path)
@@ -323,7 +378,11 @@ def run_flaky(path: str, runs: int = 5, timeout: float = DEFAULT_TIMEOUT) -> int
             problems += 1
             continue
 
-        result = check_flaky(task, runs=runs, timeout=timeout)
+        try:
+            result = check_flaky(task, runs=runs, timeout=timeout, isolation=isolation)
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
         print(format_flaky_result(result))
         if result.flaky or not result.all_passed:
             problems += 1
@@ -342,8 +401,19 @@ def format_hack_result(result: HackResult) -> str:
     )
 
 
-def run_hacks(path: str, timeout: float = DEFAULT_TIMEOUT) -> int:
+def run_hacks(
+    path: str,
+    timeout: float = DEFAULT_TIMEOUT,
+    isolation: str = DEFAULT_ISOLATION,
+) -> int:
     """Test every task at the path against trivial cheating solutions."""
+    if isolation == "container":
+        try:
+            ensure_docker_available()
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
+
     try:
         folders = find_task_folders(path)
     except TaskLoadError as error:
@@ -363,7 +433,11 @@ def run_hacks(path: str, timeout: float = DEFAULT_TIMEOUT) -> int:
             hacked += 1
             continue
 
-        result = check_hacks(task, timeout=timeout)
+        try:
+            result = check_hacks(task, timeout=timeout, isolation=isolation)
+        except ContainerError as error:
+            print(f"error: {error}")
+            return 2
         print(format_hack_result(result))
         if not result.clean:
             hacked += 1
@@ -513,6 +587,15 @@ def run_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _add_isolation_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--isolation",
+        choices=list(ISOLATION_MODES),
+        default=DEFAULT_ISOLATION,
+        help="how solution code is executed (default: process)",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taskforge",
@@ -531,6 +614,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="seconds allowed per task (default: 10)",
     )
+    _add_isolation_argument(verify)
 
     calibrate_parser = subparsers.add_parser(
         "calibrate",
@@ -585,6 +669,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="write calibration results as JSON to this file",
     )
+    _add_isolation_argument(calibrate_parser)
 
     strength_parser = subparsers.add_parser(
         "strength",
@@ -617,6 +702,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="maximum seconds allowed per mutant run (default: 10)",
     )
+    _add_isolation_argument(strength_parser)
 
     flaky_parser = subparsers.add_parser(
         "flaky",
@@ -637,6 +723,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="seconds allowed per test run (default: 10)",
     )
+    _add_isolation_argument(flaky_parser)
 
     hacks_parser = subparsers.add_parser(
         "hacks",
@@ -651,6 +738,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="seconds allowed per cheat run (default: 10)",
     )
+    _add_isolation_argument(hacks_parser)
 
     lint_parser = subparsers.add_parser(
         "lint",
@@ -744,7 +832,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "verify":
-        return run_verify(args.path, args.timeout)
+        return run_verify(args.path, args.timeout, isolation=args.isolation)
     if args.command == "calibrate":
         return run_calibrate(args)
     if args.command == "strength":
@@ -754,11 +842,17 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed,
             min_score=args.min_score,
             timeout=args.timeout,
+            isolation=args.isolation,
         )
     if args.command == "flaky":
-        return run_flaky(args.path, runs=args.runs, timeout=args.timeout)
+        return run_flaky(
+            args.path,
+            runs=args.runs,
+            timeout=args.timeout,
+            isolation=args.isolation,
+        )
     if args.command == "hacks":
-        return run_hacks(args.path, timeout=args.timeout)
+        return run_hacks(args.path, timeout=args.timeout, isolation=args.isolation)
     if args.command == "lint":
         return run_lint(args.path, similarity=args.similarity)
     if args.command == "author":

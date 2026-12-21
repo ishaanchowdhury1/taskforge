@@ -183,7 +183,7 @@ In run #9, `semver-sort` failed `test_invalid_specs_raise[1.0.0\t2.0.0]` in 10 o
 
 ## Limitations
 
-- **Not a sandbox:** `taskforge.runner.run_task` runs code in a local subprocess without OS/kernel isolation; a deliberately malicious solution could still inspect host files or forge pass markers (see [SECURITY.md](SECURITY.md)).
+- **Default runner vs. container isolation (optional):** By default (`--isolation process`), `taskforge.runner.run_task` executes code in a local subprocess without OS isolation; a deliberately malicious solution could inspect host files or forge pass markers. Passing `--isolation container` runs pytest inside a locked-down Docker container (default image `taskforge-runner`, built with `docker build -f Dockerfile.runner -t taskforge-runner .`), which is much stronger than the default runner, though it has not had a security audit. A real Rust sandbox remains planned (see [SECURITY.md](SECURITY.md)).
 - **Heuristic quality checks:** `strength` can surface harmless equivalent mutants, and `lint` heuristics can miss semantic issues or flag valid edge-case patterns.
 - **No measured training run yet:** the `training/` scripts and notebook are smoke-tested on CPU with fake solvers; no GPU fine-tuning improvement has been measured yet.
 - **Model-dependent calibration:** solve rates and intervals depend on the specific model, prompt, temperature, and reasoning-effort budget.

@@ -11,7 +11,12 @@
 
 ## Safe Deployment Guidelines
 
-- **Calibration & RL training:** Only run `taskforge calibrate`, `taskforge author`, or `training/grpo_train.py` on a throwaway machine or ephemeral CI runner (such as the repository's GitHub Actions `calibrate` workflow) with no private files.
+- **Container isolation (optional):** `verify`, `calibrate`, `strength`, `flaky`, and `hacks` accept `--isolation container` (default: `process`). This runs each pytest invocation inside a Docker container (`taskforge-runner` by default) with `--network none`, `--read-only`, `--tmpfs /tmp`, `--memory 512m`, `--cpus 1`, `--pids-limit 128`, `--cap-drop ALL`, `--security-opt no-new-privileges`, a non-root user, and task files mounted read-only. Build the default runner image with:
+  ```bash
+  docker build -f Dockerfile.runner -t taskforge-runner .
+  ```
+  Container isolation is much stronger than the default `process` runner, but it is not a security audit or a full sandbox — a real sandbox (for example in Rust with seccomp/microVM isolation) remains planned.
+- **Calibration & RL training:** Only run `taskforge calibrate`, `taskforge author`, or `training/grpo_train.py` with `--isolation container` or on a throwaway machine / ephemeral CI runner (such as the repository's GitHub Actions `calibrate` workflow) with no private files.
 - **FastAPI verification service (`taskforge.api`):** Never expose the HTTP service directly on a host with secrets or network access. Run the provided `Dockerfile` (non-root user `taskforge`) with strict container isolation:
   ```bash
   docker run --rm --network=none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m -p 127.0.0.1:8000:8000 taskforge-api

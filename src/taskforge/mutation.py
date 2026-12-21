@@ -15,6 +15,7 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from taskforge.container import DEFAULT_ISOLATION
 from taskforge.runner import DEFAULT_TIMEOUT, run_task, verify_golden
 from taskforge.schema import Task
 
@@ -219,6 +220,7 @@ def evaluate_strength(
     seed: int = 0,
     min_score: float = 0.8,
     timeout: float = DEFAULT_TIMEOUT,
+    isolation: str = DEFAULT_ISOLATION,
 ) -> StrengthResult:
     """Measure how well a task's tests kill AST mutants of its golden solution.
 
@@ -231,7 +233,7 @@ def evaluate_strength(
     if not 0.0 <= min_score <= 1.0:
         raise ValueError("min_score must be between 0.0 and 1.0")
 
-    golden = verify_golden(task, timeout=timeout)
+    golden = verify_golden(task, timeout=timeout, isolation=isolation)
     if not golden.passed:
         details = (golden.stderr or golden.stdout).strip()[-500:]
         message = f"golden solution of task '{task.id}' does not pass its own tests"
@@ -255,7 +257,12 @@ def evaluate_strength(
     killed = 0
     survivors: list[Mutant] = []
     for mutant in selected:
-        result = run_task(task, solution=mutant.code, timeout=mutant_timeout)
+        result = run_task(
+            task,
+            solution=mutant.code,
+            timeout=mutant_timeout,
+            isolation=isolation,
+        )
         if not result.passed:
             killed += 1
         else:

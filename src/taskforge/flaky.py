@@ -8,6 +8,7 @@ non-determinism, timing sensitivity, or hidden state shared between tests.
 from dataclasses import dataclass, field
 
 from taskforge.calibrate import parse_failed_tests
+from taskforge.container import DEFAULT_ISOLATION
 from taskforge.runner import DEFAULT_TIMEOUT, RunResult, run_task
 from taskforge.schema import Task
 
@@ -47,6 +48,7 @@ def check_flaky(
     task: Task,
     runs: int = 5,
     timeout: float = DEFAULT_TIMEOUT,
+    isolation: str = DEFAULT_ISOLATION,
 ) -> FlakyResult:
     """Run a task's golden solution tests repeatedly and in reverse order."""
     if runs < 2:
@@ -60,6 +62,7 @@ def check_flaky(
                 solution=None,
                 timeout=timeout,
                 extra_pytest_args=["-p", "no:randomly"],
+                isolation=isolation,
             )
         )
 
@@ -69,6 +72,7 @@ def check_flaky(
         timeout=timeout,
         extra_files={"conftest.py": REVERSE_ORDER_CONFTEST},
         extra_pytest_args=["-p", "no:randomly"],
+        isolation=isolation,
     )
 
     forward_sigs = {_signature(r) for r in forward_results}
