@@ -42,6 +42,6 @@ The default base model is `Qwen/Qwen2.5-0.5B-Instruct` with `batch_size=1`, `gra
      --json outputs/eval_comparison.json
    ```
 
-An interactive notebook combining these steps is at [`colab_pipeline.ipynb`](colab_pipeline.ipynb).
+An interactive notebook combining these steps is at [`colab_pipeline.ipynb`](colab_pipeline.ipynb). For step-by-step Google Colab T4 GPU instructions, see [`RUN_ON_COLAB.md`](RUN_ON_COLAB.md).
 
 **Safety warning:** GRPO training and model evaluation execute model-generated code via `run_task`, which is not a real sandbox. Run them only in an isolated Colab/Kaggle runtime or container with no private files or secrets.

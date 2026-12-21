@@ -98,5 +98,20 @@ def test_notebook_is_valid_json_and_readme_states_unmeasured():
     assert nb["nbformat"] == 4
     assert len(nb["cells"]) >= 4
 
+    joined_sources = "\n".join(
+        "".join(cell.get("source", [])) for cell in nb["cells"]
+    )
+    assert "git+https://github.com/ishaanchowdhury1/taskforge.git" in joined_sources
+    assert "Qwen/Qwen2.5-0.5B-Instruct" in joined_sources
+    assert "/Users/" not in joined_sources
+    for cell in nb["cells"]:
+        if cell.get("cell_type") == "code":
+            assert cell.get("outputs") == []
+            assert cell.get("execution_count") is None
+
     readme = (root / "training" / "README.md").read_text(encoding="utf-8")
     assert "no training result has been measured yet" in readme.lower()
+
+    colab_guide = (root / "training" / "RUN_ON_COLAB.md").read_text(encoding="utf-8")
+    assert "t4 gpu" in colab_guide.lower()
+    assert "no training run has been executed" in colab_guide.lower()
