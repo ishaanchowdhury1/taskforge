@@ -2,6 +2,20 @@
 
 All notable changes to TaskForge are documented in this file.
 
+## [0.2.1] - 2026-12-21
+
+### Changed
+- **Task prompts & calibration diagnosis:**
+  - Clarified space-only separators, banned non-space whitespace, disallowed empty/space-only specs, and added invalid-operator example (`==`) in `tasks/semver-sort/prompt.md`.
+  - Audited all saved run #9 attempt files and failure logs across `spreadsheet-eval`, `json-patch`, `semver-sort`, and `cron-next-run` in `docs/calibration-diagnosis.md`.
+  - Updated `README.md` First results with run #9 numbers, interval interpretation, and fairness-bug notes.
+- **CI & runner isolation:**
+  - Updated GitHub Actions workflows to current major versions (`checkout@v7`, `setup-python@v7`, `upload-artifact@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5`).
+  - Added optional Docker container isolation (`taskforge.container`, `--isolation container` on `verify`, `calibrate`, `strength`, `hacks`, `flaky`, plus `Dockerfile.runner`) and updated `SECURITY.md` and `README.md`.
+- **Docs & Dashboard:**
+  - Updated `docs/sample-calibration.json` and `docs/index.html` to display real data from calibration run #9 (`openai/gpt-oss-20b`, 20 Dec 2026, 10 attempts per task).
+  - Polished `README.md` with CI/license/Python badges, Quick start, full CLI examples, and current roadmap/diagram status.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

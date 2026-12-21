@@ -90,7 +90,7 @@ def create_app() -> Any:
 
     app = FastAPI(
         title="TaskForge API",
-        version="0.2.0",
+        version="0.2.1",
         description=(
             "Verify TaskForge tasks and measure test strength. "
             "Must only be deployed in an isolated container with no network access and no secrets."

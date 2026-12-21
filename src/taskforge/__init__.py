@@ -27,7 +27,7 @@ from taskforge.mutation import Mutant, StrengthResult, evaluate_strength, genera
 from taskforge.runner import RunResult, run_task, verify_golden
 from taskforge.schema import Task
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = [
     "CalibrationResult",
     "ContainerError",
