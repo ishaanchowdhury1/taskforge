@@ -1,8 +1,26 @@
 # TaskForge
 
+[![tests](https://github.com/ishaanchowdhury1/taskforge/actions/workflows/tests.yml/badge.svg)](https://github.com/ishaanchowdhury1/taskforge/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](pyproject.toml)
+
 Create, verify and calibrate tasks for LLM agents. Then train a model on the good ones and measure whether it actually improved.
 
-**Status:** v0.2 is done (quality checks, 8 tasks, Python API, FastAPI service, MCP server, LangGraph author/reviewer, export, training scripts, static dashboard). The API and task format may still change.
+**Status:** v0.2.1 is released (quality checks, optional Docker container isolation, 8 tasks, Python API, FastAPI service, MCP server, LangGraph author/reviewer, export, training scripts, static dashboard). The API and task format may still change.
+
+## Quick start
+
+```bash
+pip install -e .
+taskforge verify tasks/is-palindrome
+
+# run all quality checks across all 8 bundled tasks
+taskforge verify tasks
+taskforge strength tasks --min-score 0.8
+taskforge flaky tasks --runs 3
+taskforge hacks tasks
+taskforge lint tasks
+```
 
 ## The problem
 
@@ -18,13 +36,14 @@ Checking all of this by hand does not scale. TaskForge automates it.
 
 ```mermaid
 flowchart LR
-  Tasks["tasks/ folder<br/>(task.json, prompt.md, solution.py, test_solution.py)"] --> Checks["Quality Checks<br/>verify · strength · flaky · hacks · lint"]
+  Tasks["tasks/ folder<br/>(task.json, prompt.md, solution.py, test_solution.py)"] --> Runner["Runner<br/>--isolation process | container (optional)"]
+  Runner --> Checks["Quality Checks<br/>verify · strength · flaky · hacks · lint"]
   Author["taskforge author<br/>(LangGraph Author/Reviewer)"] --> Checks
   Checks --> Calibrate["taskforge calibrate<br/>(95% Wilson CI, --json)"]
-  Calibrate --> Dashboard["docs/ Static Dashboard<br/>(GitHub Pages)"]
+  Calibrate --> Dashboard["docs/ Static Dashboard<br/>(enable GitHub Pages to publish)"]
   Checks --> Export["taskforge export<br/>(--only-in-range -> JSONL)"]
   Calibrate --> Export
-  Export --> Train["training/<br/>(LoRA SFT · GRPO · Before/After Eval)"]
+  Export --> Train["training/<br/>(LoRA SFT · GRPO · Eval — GPU run unmeasured)"]
   Checks --> Services["Optional Services<br/>FastAPI (api) · MCP Server (mcp)"]
 ```
 
@@ -67,6 +86,10 @@ taskforge hacks tasks
 
 # check for near-duplicate prompts, answer leakage, and single-input tests
 taskforge lint tasks
+
+# optional: run tests inside an isolated Docker container (build runner image once first)
+docker build -f Dockerfile.runner -t taskforge-runner .
+taskforge verify tasks --isolation container
 ```
 
 ### Calibration and authoring
@@ -192,11 +215,12 @@ In run #9, `semver-sort` failed `test_invalid_specs_raise[1.0.0\t2.0.0]` in 10 o
 
 - [x] v0.1: task format, Python runner, solve-rate calibration, command line tool
 - [x] v0.2: quality checks (`strength`, `flaky`, `hacks`, `lint`), confidence-aware verdicts, 8 benchmark tasks
-- [ ] v0.2+: sandboxed runner in Rust
+- [x] v0.2.1: optional Docker container isolation (`--isolation container`), calibration failure diagnosis, run #9 dashboard data
+- [ ] v0.2+: sandboxed runner in Rust (planned)
 - [x] v0.3: LangGraph author and reviewer agents, FastAPI service, MCP server
 - [x] v0.4 (pipeline): JSONL export, LoRA SFT, GRPO training, and Wilson-interval eval scripts (GPU results not yet measured)
-- [x] v1.0 (dashboard & packaging): static dashboard in `docs/`, GitHub Pages workflow, dataset card template
-- [ ] v1.0: live demo, Hugging Face dataset upload, measured before/after training results
+- [x] v1.0 (dashboard & packaging): static dashboard in `docs/`, GitHub Pages workflow (enable GitHub Pages to publish), dataset card template
+- [ ] v1.0: live GitHub Pages dashboard, Hugging Face dataset upload, measured before/after GPU training results
 
 ## License
 

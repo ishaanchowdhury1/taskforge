@@ -170,7 +170,7 @@
     <div class="controls">
       <label class="file-label" for="file-input">Load calibration JSON</label>
       <input id="file-input" type="file" accept=".json,application/json">
-      <button id="load-sample-btn" class="btn secondary" type="button">Load sample data</button>
+      <button id="load-sample-btn" class="btn secondary" type="button">Load run #9 data</button>
       <span id="status-text" class="subtitle" style="margin:0"></span>
     </div>
 
@@ -183,48 +183,141 @@
   <script>
     const FALLBACK_SAMPLE = {
       sample_data: true,
-      note: "Sample synthetic data for dashboard demonstration only — NOT real calibration results.",
-      model: "sample-demo-model (synthetic)",
+      note: "Real data from run #9, 20 Dec 2026, 10 attempts per task (openai/gpt-oss-20b, commit c7ac646; semver-sort was measured before PR #36 updated its prompt).",
+      model: "openai/gpt-oss-20b",
       attempts: 10,
-      max_attempts: 20,
+      max_attempts: 10,
       temperature: 0.8,
       target_band: [0.1, 0.3],
       results: [
         {
-          task_id: "sample-easy-task",
+          task_id: "is-palindrome",
           attempts: 10,
-          passes: 9,
+          passes: 10,
           timeouts: 0,
-          solve_rate: 0.9,
-          ci_low: 0.5958,
-          ci_high: 0.9821,
+          solve_rate: 1.0,
+          ci_low: 0.7225,
+          ci_high: 1.0,
           verdict: "too_easy",
           confident: true,
-          failed_tests: { test_edge_case: 1 }
+          failed_tests: {}
         },
         {
-          task_id: "sample-target-band-tight",
-          attempts: 100,
-          passes: 20,
+          task_id: "merge-intervals",
+          attempts: 10,
+          passes: 10,
+          timeouts: 0,
+          solve_rate: 1.0,
+          ci_low: 0.7225,
+          ci_high: 1.0,
+          verdict: "too_easy",
+          confident: true,
+          failed_tests: {}
+        },
+        {
+          task_id: "ttl-lru-cache",
+          attempts: 10,
+          passes: 10,
+          timeouts: 0,
+          solve_rate: 1.0,
+          ci_low: 0.7225,
+          ci_high: 1.0,
+          verdict: "too_easy",
+          confident: true,
+          failed_tests: {}
+        },
+        {
+          task_id: "task-scheduler",
+          attempts: 10,
+          passes: 7,
+          timeouts: 0,
+          solve_rate: 0.7,
+          ci_low: 0.3968,
+          ci_high: 0.8922,
+          verdict: "too_easy",
+          confident: true,
+          failed_tests: {
+            test_duplicate_dependencies_are_ignored: 3,
+            test_linear_chain: 3,
+            test_disconnected_components_with_different_start_times: 3,
+            test_diamond_waits_for_slowest_prerequisite: 3,
+            test_multiple_prerequisites_first_longer_than_second: 3
+          }
+        },
+        {
+          task_id: "semver-sort",
+          attempts: 10,
+          passes: 0,
+          timeouts: 0,
+          solve_rate: 0.0,
+          ci_low: 0.0,
+          ci_high: 0.2775,
+          verdict: "too_hard",
+          confident: false,
+          failed_tests: {
+            "test_invalid_specs_raise[1.0.0\\t2.0.0]": 10,
+            test_latest_matching_with_prerelease_opt_in: 5,
+            "test_invalid_specs_raise[   ]": 4,
+            test_normal_release_beats_prerelease: 4,
+            test_prerelease_precedence_and_numeric_vs_alpha: 4,
+            test_latest_matching_returns_none_when_empty_or_unmatched: 4
+          }
+        },
+        {
+          task_id: "json-patch",
+          attempts: 10,
+          passes: 2,
           timeouts: 0,
           solve_rate: 0.2,
-          ci_low: 0.1334,
-          ci_high: 0.2888,
-          verdict: "in_range",
-          confident: true,
-          failed_tests: { test_cycle_detection: 48, test_tie_break: 32 }
-        },
-        {
-          task_id: "sample-unsure-hard",
-          attempts: 10,
-          passes: 1,
-          timeouts: 2,
-          solve_rate: 0.1,
-          ci_low: 0.0179,
-          ci_high: 0.4042,
+          ci_low: 0.0567,
+          ci_high: 0.5098,
           verdict: "in_range",
           confident: false,
-          failed_tests: { test_nested_eval: 6, test_range_reverse: 3 }
+          failed_tests: {
+            test_move_and_self_move: 4,
+            "test_invalid_operations_raise[bad_ops4]": 3,
+            test_replace_existing_values: 3,
+            test_pointer_escaping_order: 2,
+            test_copy_creates_independent_deep_copy: 2,
+            test_remove_dict_and_list_elements: 2
+          }
+        },
+        {
+          task_id: "spreadsheet-eval",
+          attempts: 10,
+          passes: 0,
+          timeouts: 0,
+          solve_rate: 0.0,
+          ci_low: 0.0,
+          ci_high: 0.2775,
+          verdict: "too_hard",
+          confident: false,
+          failed_tests: {
+            test_sum_and_avg_with_reverse_range_and_missing_cells: 10,
+            test_multi_letter_columns_across_z_boundary: 9,
+            test_unary_plus_and_minus: 9,
+            test_nested_functions_and_expressions: 9,
+            "test_invalid_values_and_formulas_raise[=\\u0661]": 7,
+            test_cell_references_and_dependency_chains: 7
+          }
+        },
+        {
+          task_id: "cron-next-run",
+          attempts: 10,
+          passes: 0,
+          timeouts: 4,
+          solve_rate: 0.0,
+          ci_low: 0.0,
+          ci_high: 0.2775,
+          verdict: "too_hard",
+          confident: false,
+          failed_tests: {
+            test_day_of_week_range: 6,
+            test_sunday_is_zero_and_saturday_is_six: 6,
+            test_day_of_week_monday: 6,
+            "test_invalid_expressions[\\u0662 * * * *]": 5,
+            test_star_with_step_counts_as_restricted: 5
+          }
         }
       ]
     };
@@ -246,7 +339,7 @@
 
       const banner = document.getElementById("sample-banner");
       if (data && data.sample_data) {
-        banner.textContent = data.note || "Sample data only — not real calibration results.";
+        banner.textContent = data.note || "Real data from run #9, 20 Dec 2026, 10 attempts per task.";
         banner.classList.remove("hidden");
       } else {
         banner.classList.add("hidden");
@@ -358,9 +451,9 @@
         const res = await fetch("./sample-calibration.json", { cache: "no-store" });
         if (!res.ok) throw new Error("fetch failed");
         const data = await res.json();
-        renderReport(data, "Showing sample-calibration.json");
+        renderReport(data, "Showing real data from run #9, 20 Dec 2026, 10 attempts per task");
       } catch (_) {
-        renderReport(FALLBACK_SAMPLE, "Showing built-in sample data");
+        renderReport(FALLBACK_SAMPLE, "Showing real data from run #9, 20 Dec 2026, 10 attempts per task (offline)");
       }
     }
 
