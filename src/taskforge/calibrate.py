@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from taskforge.container import DEFAULT_ISOLATION
 from taskforge.runner import DEFAULT_TIMEOUT, RunResult, run_task, verify_golden
 from taskforge.schema import Task
 
@@ -133,6 +134,7 @@ def calibrate(
     high: float = DEFAULT_HIGH,
     on_attempt: AttemptHook | None = None,
     max_attempts: int | None = None,
+    isolation: str = DEFAULT_ISOLATION,
 ) -> CalibrationResult:
     """Run the solver on the task several times and measure its solve rate.
 
@@ -156,7 +158,7 @@ def calibrate(
     if max_attempts < attempts:
         raise ValueError("max_attempts must be at least attempts")
 
-    golden = verify_golden(task, timeout=timeout)
+    golden = verify_golden(task, timeout=timeout, isolation=isolation)
     if not golden.passed:
         details = (golden.stderr or golden.stdout).strip()[-500:]
         message = f"golden solution of task '{task.id}' does not pass its own tests"
@@ -172,7 +174,7 @@ def calibrate(
     done = 0
     for index in range(1, max_attempts + 1):
         code = solver(task)
-        result = run_task(task, solution=code, timeout=timeout)
+        result = run_task(task, solution=code, timeout=timeout, isolation=isolation)
         if result.passed:
             passes += 1
         else:

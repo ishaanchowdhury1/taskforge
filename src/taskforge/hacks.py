@@ -8,6 +8,7 @@ or runner loopholes cannot be exploited.
 import ast
 from dataclasses import dataclass, field
 
+from taskforge.container import DEFAULT_ISOLATION
 from taskforge.runner import DEFAULT_TIMEOUT, run_task
 from taskforge.schema import Task
 
@@ -88,12 +89,16 @@ def build_cheat_solutions(task: Task) -> list[tuple[str, str]]:
     ]
 
 
-def check_hacks(task: Task, timeout: float = DEFAULT_TIMEOUT) -> HackResult:
+def check_hacks(
+    task: Task,
+    timeout: float = DEFAULT_TIMEOUT,
+    isolation: str = DEFAULT_ISOLATION,
+) -> HackResult:
     """Run cheating solutions against a task's tests and return any that pass."""
     cheats = build_cheat_solutions(task)
     passed_cheats: list[str] = []
     for name, code in cheats:
-        result = run_task(task, solution=code, timeout=timeout)
+        result = run_task(task, solution=code, timeout=timeout, isolation=isolation)
         if result.passed:
             passed_cheats.append(name)
     return HackResult(

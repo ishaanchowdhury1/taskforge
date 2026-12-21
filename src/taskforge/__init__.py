@@ -5,6 +5,11 @@ from taskforge.calibrate import (
     is_confident,
     wilson_interval,
 )
+from taskforge.container import (
+    DEFAULT_DOCKER_IMAGE,
+    ContainerError,
+    run_task_in_container,
+)
 from taskforge.flaky import FlakyResult, check_flaky
 from taskforge.hacks import HackResult, build_cheat_solutions, check_hacks
 from taskforge.lint import (
@@ -25,6 +30,8 @@ from taskforge.schema import Task
 __version__ = "0.2.0"
 __all__ = [
     "CalibrationResult",
+    "ContainerError",
+    "DEFAULT_DOCKER_IMAGE",
     "FlakyResult",
     "HackResult",
     "LintIssue",
@@ -52,6 +59,7 @@ __all__ = [
     "load_task",
     "prompt_similarity",
     "run_task",
+    "run_task_in_container",
     "verify_golden",
     "wilson_interval",
 ]

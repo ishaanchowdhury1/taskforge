@@ -20,6 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from taskforge.container import DEFAULT_ISOLATION, ISOLATION_MODES
 from taskforge.schema import Task
 
 DEFAULT_TIMEOUT = 10.0
@@ -94,11 +95,26 @@ def run_task(
     timeout: float = DEFAULT_TIMEOUT,
     extra_files: Mapping[str, str] | None = None,
     extra_pytest_args: Sequence[str] | None = None,
+    isolation: str = DEFAULT_ISOLATION,
 ) -> RunResult:
     """Run the task's tests against a solution.
 
     If solution is None, the task's golden solution is used.
+    isolation may be "process" (default) or "container" (optional Docker mode).
     """
+    if isolation not in ISOLATION_MODES:
+        raise ValueError(f"unknown isolation mode '{isolation}'; expected one of {ISOLATION_MODES}")
+    if isolation == "container":
+        from taskforge.container import run_task_in_container
+
+        return run_task_in_container(
+            task,
+            solution=solution,
+            timeout=timeout,
+            extra_files=extra_files,
+            extra_pytest_args=extra_pytest_args,
+        )
+
     code = task.golden_solution if solution is None else solution
 
     env = _clean_environment()
@@ -159,6 +175,10 @@ def run_task(
         )
 
 
-def verify_golden(task: Task, timeout: float = DEFAULT_TIMEOUT) -> RunResult:
+def verify_golden(
+    task: Task,
+    timeout: float = DEFAULT_TIMEOUT,
+    isolation: str = DEFAULT_ISOLATION,
+) -> RunResult:
     """Check that the task's own golden solution passes its own tests."""
-    return run_task(task, solution=None, timeout=timeout)
+    return run_task(task, solution=None, timeout=timeout, isolation=isolation)
