@@ -63,7 +63,7 @@ The golden solution must pass its own tests. `taskforge verify` checks that, and
 
 Bundled tasks (`tasks/`):
 - Easy: `is-palindrome`
-- Medium: `merge-intervals`, `task-scheduler`, `semver-sort`, `csv-parser`
+- Medium: `merge-intervals`, `task-scheduler`, `semver-sort`, `csv-parser`, `text-justify`
 - Hard: `ttl-lru-cache`, `json-patch`, `spreadsheet-eval`, `cron-next-run`
 
 ## Usage
@@ -194,6 +194,7 @@ Model `openai/gpt-oss-20b` on Groq's free tier, 10 attempts per task, temperatur
 | `spreadsheet-eval` | hard | 0/10 | 0%-28% | too_hard (not sure yet) |
 | `cron-next-run` | hard | 0/10 (4 timeouts) | 0%-28% | too_hard (not sure yet) |
 | `csv-parser` | medium | not measured yet | not measured yet | not measured yet |
+| `text-justify` | medium | not measured yet | not measured yet | not measured yet |
 
 What this shows, and what it does not:
 

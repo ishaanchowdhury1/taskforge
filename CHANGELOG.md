@@ -5,7 +5,9 @@ All notable changes to TaskForge are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Tasks:** Added `csv-parser` [medium] (RFC 4180 CSV parser with strict quoting validation).
+- **Tasks:**
+  - Added `csv-parser` [medium] (RFC 4180 CSV parser with strict quoting validation).
+  - Added `text-justify` [medium] (greedy full-justified word wrapping).
 
 ## [0.2.1] - 2026-12-21
 
